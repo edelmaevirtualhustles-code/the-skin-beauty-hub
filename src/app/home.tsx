@@ -1,5 +1,7 @@
+import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { BusinessLogo } from '@/components/BusinessLogo';
 import { Loading } from '@/components/Loading';
 import { AppText, BrandMark, Button, Card, Notice, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -43,10 +45,20 @@ export default function Home() {
   return (
     <Screen title="Home" width="content">
       <BrandMark />
+      <BusinessLogo name={activeBusiness.name} path={activeBusiness.logo_path} />
       <View style={{ gap: space.sm }}>
         <AppText variant="overline">Home</AppText>
         <AppText variant="pageHeading">Welcome, {activeBusiness.name}</AppText>
         <AppText>Your business profile is set up. It fills in every campaign you create.</AppText>
+      </View>
+
+      <View style={{ gap: space.md }}>
+        <Link href="/invoices" asChild>
+          <Button label="Invoices and purchases" />
+        </Link>
+        <Link href="/settings" asChild>
+          <Button variant="secondary" label="Brand settings: logo, fonts and tax" />
+        </Link>
       </View>
 
       {state === 'loading' ? <Loading label="Loading your profile" /> : null}

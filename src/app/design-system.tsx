@@ -70,7 +70,7 @@ export default function DesignSystem() {
           <View key={role} style={{ gap: space.xs }}>
             <AppText variant={role}>{sample}</AppText>
             <AppText variant="supporting" tone="muted">
-              {role}: Montserrat {typography[role].fontWeight}, {typography[role].fontSize}/{typography[role].lineHeight}
+              {role}: {['pageHeading', 'sectionHeading', 'cardHeading'].includes(role) ? 'Heading font (Elegant or Modern)' : 'Poppins'} {typography[role].fontWeight}, {typography[role].fontSize}/{typography[role].lineHeight}
             </AppText>
           </View>
         ))}

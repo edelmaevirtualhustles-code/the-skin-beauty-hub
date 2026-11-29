@@ -13,10 +13,18 @@ Supabase provides sign in and the database; the web app is hosted on Netlify.
   five-step business setup (name and country, business type, solo or team,
   services and prices with booking link, brand voice). The answers are saved in
   one transaction and shown on Home.
-- **Phase 2, design system:** burgundy and white tokens, Montserrat, accessible
-  components, and a live reference page at `/design-system`.
+- **Phase 2, design system:** burgundy and white tokens, Libre Baskerville and
+  Poppins, accessible components, and a live reference page at `/design-system`.
+- **Brand settings** (`/settings`): business logo upload (PNG, JPG or WebP, up
+  to 2 MB, stored privately), font style (Elegant or Modern), tax name and
+  rate, address and business number. Owners edit; other roles view.
+- **Invoices and purchases** (`/invoices`): invoices for services and
+  products with the business logo, an accent colour and font style, discounts,
+  tax-inclusive totals, automatic numbering (INV-0001), payment recording with
+  method, mark unpaid, edit, duplicate and share as text. Owners also record
+  purchases (stock, equipment and other costs) and mark them paid.
 
-Not built yet: the service worker and install prompt, the sidebar and bottom
+Not built yet: invoice PDF download and emailing invoices from the app, the service worker and install prompt, the sidebar and bottom
 navigation, and phases 3 onward. Nothing in the app pretends to do these.
 
 ## Run it locally

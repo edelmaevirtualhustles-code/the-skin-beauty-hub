@@ -1,5 +1,6 @@
 import { Text, type TextProps, type TextStyle } from 'react-native';
-import { colors, layout, typography, type TypographyRole } from '@/theme/theme';
+import { useFontStyle } from '@/theme/FontStyle';
+import { colors, headingFamily, layout, typography, type TypographyRole } from '@/theme/theme';
 
 type Tone = 'default' | 'muted' | 'brand' | 'onBrand' | 'error' | 'success' | 'warning';
 
@@ -22,10 +23,12 @@ export type AppTextProps = TextProps & {
 };
 
 export function AppText({ variant = 'body', tone, style, children, ...rest }: AppTextProps) {
+  const fontStyle = useFontStyle();
   const isHeading = headingRoles.includes(variant);
   const resolvedTone: Tone = tone ?? (variant === 'pageHeading' || variant === 'overline' ? 'brand' : 'default');
   const base: TextStyle = {
     ...typography[variant],
+    ...(isHeading ? { fontFamily: headingFamily(fontStyle) } : null),
     color: toneColor[resolvedTone],
     ...(variant === 'body' ? { maxWidth: layout.maxTextWidth } : null),
     ...(variant === 'overline' ? { textTransform: 'uppercase', letterSpacing: 1 } : null),

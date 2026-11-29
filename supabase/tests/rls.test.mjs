@@ -184,3 +184,109 @@ describe('row level security', () => {
     assert.equal(edit.rows.length, 0);
   });
 });
+
+describe('brand settings, invoices and purchases', () => {
+  const bizOf = async (name) => (await db.query('select id from public.businesses where name = $1', [name])).rows[0].id;
+  const save = (biz, id, inv, items) =>
+    db.query('select public.save_invoice($1, $2, $3::jsonb, $4::jsonb) as id', [biz, id, JSON.stringify(inv), JSON.stringify(items)]);
+  const sample = { customer_name: 'Amelia Hart', customer_email: 'amelia@example.com', issue_date: '2026-11-20', due_date: '2026-12-04', status: 'sent', discount: 0 };
+  const lines = [{ description: 'Hydrating facial', quantity: 1, unit_price: 149 }, { description: 'Serum', quantity: 2, unit_price: 68, kind: 'product' }];
+
+  test('owners can set font style, tax and logo path; bad values are refused', async () => {
+    const ok = await as(ALICE, () =>
+      db.query(`update public.business_profile set font_style = 'modern', tax_name = 'GST', tax_rate = 10, logo_path = 'x/logo.png' returning font_style`),
+    { keep: true });
+    assert.equal(ok.rows[0].font_style, 'modern');
+    await assert.rejects(as(ALICE, () => db.query(`update public.business_profile set font_style = 'comic'`)), /check constraint/);
+    await assert.rejects(as(ALICE, () => db.query(`update public.business_profile set tax_rate = 150`)), /check constraint/);
+  });
+
+  test('save_invoice numbers invoices per business and snapshots tax and currency', async () => {
+    const alice = await bizOf('Glow Studio');
+    const bob = await bizOf('Bob Beauty');
+    const a1 = (await as(ALICE, () => save(alice, null, sample, lines), { keep: true })).rows[0].id;
+    const a2 = (await as(ALICE, () => save(alice, null, { ...sample, customer_name: 'Rosewood' }, lines.slice(0, 1)), { keep: true })).rows[0].id;
+    const b1 = (await as(BOB, () => save(bob, null, sample, lines), { keep: true })).rows[0].id;
+    const rows = (await db.query('select id, number, currency, tax_name, tax_rate from public.invoices where id = any($1) order by number', [[a1, a2, b1]])).rows;
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+    assert.equal(byId[a1].number, 'INV-0001');
+    assert.equal(byId[a2].number, 'INV-0002');
+    assert.equal(byId[b1].number, 'INV-0001');
+    assert.equal(byId[a1].currency, 'AUD');
+    assert.equal(byId[a1].tax_name, 'GST');
+    assert.equal(Number(byId[a1].tax_rate), 10);
+    const items = await db.query('select description, position from public.invoice_items where invoice_id = $1 order by position', [a1]);
+    assert.deepEqual(items.rows.map((r) => r.description), ['Hydrating facial', 'Serum']);
+  });
+
+  test('editing an invoice replaces its lines', async () => {
+    const alice = await bizOf('Glow Studio');
+    const id = (await db.query(`select id from public.invoices where business_id = $1 and number = 'INV-0001'`, [alice])).rows[0].id;
+    await as(ALICE, () => save(alice, id, { ...sample, discount: 10 }, [{ description: 'Peel', quantity: 1, unit_price: 120 }]), { keep: true });
+    const items = await db.query('select description from public.invoice_items where invoice_id = $1', [id]);
+    assert.deepEqual(items.rows.map((r) => r.description), ['Peel']);
+  });
+
+  test('other businesses cannot see or save invoices', async () => {
+    const alice = await bizOf('Glow Studio');
+    const seen = await as(BOB, () => db.query('select business_id from public.invoices'));
+    assert.ok(seen.rows.every((r) => r.business_id !== alice));
+    const items = await as(BOB, () => db.query('select business_id from public.invoice_items'));
+    assert.ok(items.rows.every((r) => r.business_id !== alice));
+    await assert.rejects(as(BOB, () => save(alice, null, sample, lines)), /Only owners and front of house/);
+    await assert.rejects(as(null, () => save(alice, null, sample, lines)), /permission denied/);
+  });
+
+  test('front of house can invoice; marking paid needs a paid date', async () => {
+    const alice = await bizOf('Glow Studio');
+    const CARA = '33333333-3333-4333-8333-333333333333';
+    const id = (await as(CARA, () => save(alice, null, sample, lines), { keep: true })).rows[0].id;
+    await assert.rejects(as(CARA, () => db.query(`update public.invoices set status = 'paid' where id = $1`, [id])), /check constraint/);
+    const paid = await as(CARA, () =>
+      db.query(`update public.invoices set status = 'paid', paid_on = '2026-11-29', payment_method = 'Card' where id = $1 returning status`, [id]),
+    );
+    assert.equal(paid.rows[0].status, 'paid');
+    await assert.rejects(as(CARA, () => db.query(`update public.invoices set customer_name = 'x' where id = $1`, [id])), /permission denied/);
+    const del = await as(CARA, () => db.query('delete from public.invoices where id = $1 returning 1', [id]));
+    assert.equal(del.rows.length, 0);
+  });
+
+  test('purchases are owner-only', async () => {
+    const alice = await bizOf('Glow Studio');
+    const CARA = '33333333-3333-4333-8333-333333333333';
+    await as(ALICE, () => db.query(`insert into public.purchases (business_id, supplier, amount, category) values ($1, 'Dermal Supply', 816, 'Stock')`, [alice]), { keep: true });
+    const own = await as(ALICE, () => db.query('select supplier from public.purchases'));
+    assert.deepEqual(own.rows.map((r) => r.supplier), ['Dermal Supply']);
+    const staff = await as(CARA, () => db.query('select supplier from public.purchases'));
+    assert.equal(staff.rows.length, 0);
+    await assert.rejects(
+      as(CARA, () => db.query(`insert into public.purchases (business_id, supplier, amount) values ($1, 'X', 5)`, [alice])),
+      /row-level security/,
+    );
+    await assert.rejects(as(ALICE, () => db.query(`insert into public.purchases (business_id, supplier, amount) values ($1, 'X', 0)`, [alice])), /check constraint/);
+  });
+
+  test('logo files are limited to owners of that business folder', async () => {
+    const alice = await bizOf('Glow Studio');
+    const bob = await bizOf('Bob Beauty');
+    const CARA = '33333333-3333-4333-8333-333333333333';
+    await as(ALICE, () => db.query(`insert into storage.objects (bucket_id, name) values ('business-logos', $1)`, [`${alice}/logo.png`]), { keep: true });
+    await assert.rejects(
+      as(BOB, () => db.query(`insert into storage.objects (bucket_id, name) values ('business-logos', $1)`, [`${alice}/logo.png`])),
+      /row-level security/,
+    );
+    await assert.rejects(
+      as(CARA, () => db.query(`insert into storage.objects (bucket_id, name) values ('business-logos', $1)`, [`${alice}/x.png`])),
+      /row-level security/,
+    );
+    await assert.rejects(
+      as(ALICE, () => db.query(`insert into storage.objects (bucket_id, name) values ('business-logos', 'not-a-uuid/logo.png')`)),
+      /row-level security/,
+    );
+    const staffView = await as(CARA, () => db.query(`select name from storage.objects where bucket_id = 'business-logos'`));
+    assert.deepEqual(staffView.rows.map((r) => r.name), [`${alice}/logo.png`]);
+    const bobView = await as(BOB, () => db.query(`select name from storage.objects where bucket_id = 'business-logos'`));
+    assert.equal(bobView.rows.length, 0);
+    void bob;
+  });
+});

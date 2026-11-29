@@ -9,8 +9,11 @@ secret key to be shared with anyone.
 
 Pick one:
 
-- **Dashboard:** open SQL Editor, paste the contents of
-  `supabase/migrations/20261129000000_auth_onboarding.sql`, and press Run.
+- **Dashboard:** open SQL Editor and run each file in
+  `supabase/migrations/` in name order: first
+  `20261129000000_auth_onboarding.sql`, then
+  `20261129100000_brand_invoices.sql` (brand settings, the private
+  `business-logos` storage bucket and its policies, invoices and purchases).
 - **Supabase CLI:** `npx supabase login`, then
   `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
 

@@ -37,6 +37,8 @@ const results = { onboarded: false };
 
 for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 900 }]) {
   results.onboarded = false;
+  results.invoice = null;
+  results.fontStyle = null;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -56,16 +58,39 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
     if (url.pathname === '/auth/v1/user') return json(USER);
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 });
     if (url.pathname === '/rest/v1/members')
-      return json(results.onboarded ? [{ role: 'owner', businesses: { id: 'b1', name: 'Glow Studio', country: 'NZ', business_type: 'solo_therapist', workspace_mode: 'solo' } }] : []);
+      return json(results.onboarded ? [{ role: 'owner', businesses: { id: 'b1', name: 'Glow Studio', country: 'NZ', business_type: 'solo_therapist', workspace_mode: 'solo', business_profile: { font_style: results.fontStyle ?? 'elegant', logo_path: null } } }] : []);
     if (url.pathname === '/rest/v1/rpc/complete_onboarding') {
       results.payload = req.postDataJSON();
       results.onboarded = true;
       return json('b1');
     }
     if (url.pathname === '/rest/v1/business_profile') {
-      const row = { business_id: 'b1', currency: 'NZD', services: [{ name: 'Facial', price: 120 }], booking_link: null, brand_voice: ['warm', 'calm', 'expert'], sample_post: null };
+      if (req.method() === 'PATCH') {
+        results.brand = req.postDataJSON();
+        results.fontStyle = results.brand.font_style;
+        return route.fulfill({ status: 204 });
+      }
+      const row = { business_id: 'b1', currency: 'NZD', services: [{ name: 'Facial', price: 120 }], booking_link: null, brand_voice: ['warm', 'calm', 'expert'], sample_post: null, font_style: results.fontStyle ?? 'elegant', logo_path: null, address: null, business_number: null, tax_name: 'GST', tax_rate: '15' };
       return json((req.headers().accept ?? '').includes('vnd.pgrst.object') ? row : [row]);
     }
+    if (url.pathname === '/rest/v1/rpc/save_invoice') {
+      const body = req.postDataJSON();
+      results.invoice = {
+        id: 'inv1', business_id: 'b1', number: 'INV-0001', ...body.p_invoice, paid_on: null, payment_method: null,
+        currency: 'NZD', tax_name: 'GST', tax_rate: '15',
+        invoice_items: body.p_items.map((l, position) => ({ ...l, position })),
+      };
+      return json('inv1');
+    }
+    if (url.pathname === '/rest/v1/invoices') {
+      if (req.method() === 'PATCH') {
+        Object.assign(results.invoice, req.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
+      const rows = results.invoice ? [results.invoice] : [];
+      return json((req.headers().accept ?? '').includes('vnd.pgrst.object') ? (rows[0] ?? null) : rows);
+    }
+    if (url.pathname === '/rest/v1/purchases') return json([]);
     return json({ message: `unmocked ${url.pathname}` }, 404);
   });
 
@@ -79,7 +104,7 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
     await document.fonts.ready;
     return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family).join(',');
   });
-  check(`${v}: Montserrat loads under the CSP`, font.includes('Montserrat_600SemiBold') && font.includes('Montserrat_400Regular'), font);
+  check(`${v}: Libre Baskerville and Poppins load under the CSP`, font.includes('LibreBaskerville_700Bold') && font.includes('Poppins_400Regular'), font);
   const scrollW = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   check(`${v}: no horizontal scroll`, scrollW);
   await axe(page, `${v} sign in`);
@@ -143,6 +168,46 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   check(`${v}: Home shows the saved profile`, await page.getByText('warm, calm, expert').isVisible());
   await axe(page, `${v} home`);
   if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/home-phone.png', fullPage: true });
+
+  // Invoices: create one from a service, check the tax line, record a payment.
+  await page.getByRole('link', { name: 'Invoices and purchases' }).click();
+  await page.getByRole('heading', { name: 'Invoices and purchases' }).waitFor();
+  await page.getByText('No invoices yet').waitFor();
+  await axe(page, `${v} invoices`);
+  await page.getByRole('link', { name: 'New invoice' }).click();
+  await page.getByRole('heading', { name: 'New invoice', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Save and mark as sent' }).click();
+  check(`${v}: invoice form explains what is missing`, await page.getByText('Add who this invoice is for.').isVisible());
+  await field(page, 'Customer name').fill('Mia');
+  await page.getByRole('button', { name: /^Facial/ }).click();
+  await axe(page, `${v} new invoice`);
+  if (v === 'desktop') await page.screenshot({ path: 'e2e/screenshots/new-invoice-desktop.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save and mark as sent' }).click();
+  await page.getByRole('heading', { name: 'INV-0001' }).waitFor();
+  check(`${v}: invoice saves with the service line`, results.invoice?.invoice_items?.[0]?.description === 'Facial' && results.invoice?.status === 'sent', JSON.stringify(results.invoice?.invoice_items));
+  check(`${v}: invoice shows the GST included`, await page.getByText('GST included (15%)').filter({ visible: true }).isVisible());
+  await axe(page, `${v} invoice`);
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await page.getByRole('radio', { name: 'Cash' }).click();
+  await page.getByRole('button', { name: 'Confirm paid by Cash' }).click();
+  await page.getByText('INV-0001 is marked paid by Cash.').waitFor();
+  check(`${v}: payment recorded with method`, results.invoice.status === 'paid' && results.invoice.payment_method === 'Cash');
+  if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/invoice-phone.png', fullPage: true });
+
+  // Brand settings: switch to the Modern font style. (A reload would sign out, since web sessions live in memory.)
+  await page.getByRole('link', { name: 'Back to invoices' }).filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'Brand settings: logo, fonts and tax' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Brand settings' }).waitFor();
+  await axe(page, `${v} brand settings`);
+  await page.getByRole('radio', { name: /^Modern/ }).click();
+  await page.getByRole('button', { name: 'Save brand settings' }).click();
+  await page.getByText('Your brand settings are saved.').waitFor();
+  check(`${v}: brand settings save the font style and tax`, results.brand?.font_style === 'modern' && results.brand?.tax_rate === 15, JSON.stringify(results.brand));
+  const headingFont = await page.getByRole('heading', { name: 'Brand settings' }).evaluate((el) => getComputedStyle(el).fontFamily);
+  check(`${v}: headings switch to Poppins Bold`, headingFont.includes('Poppins_700Bold'), headingFont);
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('heading', { name: 'Welcome back' }).waitFor();

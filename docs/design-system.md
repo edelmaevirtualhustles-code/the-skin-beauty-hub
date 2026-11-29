@@ -29,13 +29,21 @@ Rules enforced by `src/theme/contrast.test.ts` (runs in CI):
 
 ## Type
 
-Montserrat 400, 500 and 600, bundled with the app (no Google Fonts request).
+Body text is always Poppins Regular (labels Poppins Medium). Headings follow
+the business's **font style**, chosen in Brand settings:
+
+- **Elegant** (default): Libre Baskerville Bold headings, Poppins Regular text.
+- **Modern**: Poppins Bold headings, Poppins Regular text.
+
+Fonts are bundled with the app (no Google Fonts request). `FontStyleProvider`
+(`src/theme/FontStyle.tsx`) supplies the style and `AppText` swaps the heading
+family. Invoices can follow the business style or pick their own.
 
 | Role | Size / line height | Weight |
 | --- | --- | --- |
-| pageHeading | 30 / 38 | 600 |
-| sectionHeading | 22 / 29 | 600 |
-| cardHeading | 17 / 23 | 600 |
+| pageHeading | 30 / 40 | 700 |
+| sectionHeading | 22 / 30 | 700 |
+| cardHeading | 17 / 24 | 700 |
 | body | 16 / 26 (max 640px wide) | 400 |
 | label | 14 / 20 | 500 |
 | supporting | 13 / 19 | 400 |

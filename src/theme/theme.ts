@@ -45,18 +45,35 @@ export const colors = {
   },
 } as const;
 
-/** Montserrat font family names, as registered by expo-font. */
+/**
+ * Font family names, as registered by expo-font.
+ * Body text is always Poppins. Headings follow the business's font style:
+ * Elegant (default) uses Libre Baskerville Bold, Modern uses Poppins Bold.
+ */
 export const fontFamily = {
-  regular: 'Montserrat_400Regular',
-  medium: 'Montserrat_500Medium',
-  semibold: 'Montserrat_600SemiBold',
+  regular: 'Poppins_400Regular',
+  medium: 'Poppins_500Medium',
+  semibold: 'Poppins_600SemiBold',
+  bold: 'Poppins_700Bold',
+  elegantHeading: 'LibreBaskerville_700Bold',
+  modernHeading: 'Poppins_700Bold',
 } as const;
+
+export type FontStyle = 'elegant' | 'modern';
+export const FONT_STYLES: readonly { value: FontStyle; label: string; description: string }[] = [
+  { value: 'elegant', label: 'Elegant', description: 'Libre Baskerville headings with Poppins Regular text' },
+  { value: 'modern', label: 'Modern', description: 'Poppins Bold headings with Poppins Regular text' },
+];
+
+export function headingFamily(style: FontStyle): string {
+  return style === 'modern' ? fontFamily.modernHeading : fontFamily.elegantHeading;
+}
 
 type TypeRole = {
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
-  fontWeight: '400' | '500' | '600';
+  fontWeight: '400' | '500' | '600' | '700';
 };
 
 /**
@@ -65,9 +82,10 @@ type TypeRole = {
  * styles when the user zooms. Nothing renders below 13.
  */
 export const typography = {
-  pageHeading: { fontFamily: fontFamily.semibold, fontSize: 30, lineHeight: 38, fontWeight: '600' },
-  sectionHeading: { fontFamily: fontFamily.semibold, fontSize: 22, lineHeight: 29, fontWeight: '600' },
-  cardHeading: { fontFamily: fontFamily.semibold, fontSize: 17, lineHeight: 23, fontWeight: '600' },
+  // Heading families are swapped at render time by the business's font style.
+  pageHeading: { fontFamily: fontFamily.elegantHeading, fontSize: 30, lineHeight: 40, fontWeight: '700' },
+  sectionHeading: { fontFamily: fontFamily.elegantHeading, fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  cardHeading: { fontFamily: fontFamily.elegantHeading, fontSize: 17, lineHeight: 24, fontWeight: '700' },
   body: { fontFamily: fontFamily.regular, fontSize: 16, lineHeight: 26, fontWeight: '400' },
   label: { fontFamily: fontFamily.medium, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   supporting: { fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19, fontWeight: '400' },

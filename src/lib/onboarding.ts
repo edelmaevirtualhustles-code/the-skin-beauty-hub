@@ -189,19 +189,29 @@ export type BusinessSummary = {
   business_type: BusinessType;
   workspace_mode: WorkspaceMode;
   role: 'owner' | 'front_of_house' | 'integrator' | 'va';
+  font_style: 'elegant' | 'modern';
+  logo_path: string | null;
 };
 
 /** The businesses the signed-in user belongs to (RLS limits the rows). */
 export async function fetchMyBusinesses(client: SupabaseClient): Promise<BusinessSummary[]> {
   const { data, error } = await client
     .from('members')
-    .select('role, businesses ( id, name, country, business_type, workspace_mode )')
+    .select('role, businesses ( id, name, country, business_type, workspace_mode, business_profile ( font_style, logo_path ) )')
     .order('created_at', { ascending: true });
   if (error) throw error;
-  type Row = { role: BusinessSummary['role']; businesses: Omit<BusinessSummary, 'role'> | null };
+  type Biz = Omit<BusinessSummary, 'role' | 'font_style' | 'logo_path'> & {
+    business_profile: { font_style: BusinessSummary['font_style']; logo_path: string | null } | null;
+  };
+  type Row = { role: BusinessSummary['role']; businesses: Biz | null };
   return ((data ?? []) as unknown as Row[])
-    .filter((r) => r.businesses)
-    .map((r) => ({ ...(r.businesses as Omit<BusinessSummary, 'role'>), role: r.role }));
+    .filter((r): r is Row & { businesses: Biz } => Boolean(r.businesses))
+    .map(({ role, businesses: { business_profile, ...b } }) => ({
+      ...b,
+      role,
+      font_style: business_profile?.font_style ?? 'elegant',
+      logo_path: business_profile?.logo_path ?? null,
+    }));
 }
 
 export type BusinessProfile = {
@@ -211,14 +221,24 @@ export type BusinessProfile = {
   booking_link: string | null;
   brand_voice: string[];
   sample_post: string | null;
+  font_style: 'elegant' | 'modern';
+  logo_path: string | null;
+  address: string | null;
+  business_number: string | null;
+  tax_name: string;
+  tax_rate: number;
 };
 
 export async function fetchProfile(client: SupabaseClient, businessId: string): Promise<BusinessProfile | null> {
   const { data, error } = await client
     .from('business_profile')
-    .select('business_id, currency, services, booking_link, brand_voice, sample_post')
+    .select(
+      'business_id, currency, services, booking_link, brand_voice, sample_post, font_style, logo_path, address, business_number, tax_name, tax_rate',
+    )
     .eq('business_id', businessId)
     .maybeSingle();
   if (error) throw error;
-  return data as BusinessProfile | null;
+  if (!data) return null;
+  // Postgres numeric arrives as a string.
+  return { ...(data as BusinessProfile), tax_rate: Number((data as { tax_rate: unknown }).tax_rate ?? 0) };
 }
