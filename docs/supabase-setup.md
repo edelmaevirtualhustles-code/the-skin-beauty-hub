@@ -13,7 +13,9 @@ Pick one:
   `supabase/migrations/` in name order: first
   `20261129000000_auth_onboarding.sql`, then
   `20261129100000_brand_invoices.sql` (brand settings, the private
-  `business-logos` storage bucket and its policies, invoices and purchases).
+  `business-logos` storage bucket and its policies, invoices and purchases),
+  then `20261129200000_bookings_weekly_actions.sql` (booking check-ins and
+  weekly actions).
 - **Supabase CLI:** `npx supabase login`, then
   `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
 

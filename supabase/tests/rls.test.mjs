@@ -290,3 +290,50 @@ describe('brand settings, invoices and purchases', () => {
     void bob;
   });
 });
+
+describe('bookings from campaigns and weekly actions', () => {
+  const bizOf = async (name) => (await db.query('select id from public.businesses where name = $1', [name])).rows[0].id;
+  const CARA = '33333333-3333-4333-8333-333333333333';
+  const MONDAY = '2026-11-30';
+
+  test('owners and front of house record bookings; other businesses cannot see them', async () => {
+    const alice = await bizOf('Glow Studio');
+    await as(ALICE, () => db.query(`insert into public.booking_checkins (business_id, campaign, bookings) values ($1, 'December glow', 3)`, [alice]), { keep: true });
+    await as(CARA, () => db.query(`insert into public.booking_checkins (business_id, campaign, bookings) values ($1, 'December glow', 1)`, [alice]), { keep: true });
+    const total = await as(ALICE, () => db.query('select sum(bookings)::int as n from public.booking_checkins where business_id = $1', [alice]));
+    assert.equal(total.rows[0].n, 4);
+    const bob = await as(BOB, () => db.query('select 1 from public.booking_checkins where business_id = $1', [alice]));
+    assert.equal(bob.rows.length, 0);
+    await assert.rejects(
+      as(BOB, () => db.query(`insert into public.booking_checkins (business_id, campaign, bookings) values ($1, 'x', 1)`, [alice])),
+      /row-level security/,
+    );
+    await assert.rejects(
+      as(ALICE, () => db.query(`insert into public.booking_checkins (business_id, campaign, bookings) values ($1, 'x', 0)`, [alice])),
+      /check constraint/,
+    );
+  });
+
+  test('weekly actions are created once per week and members can tick them off', async () => {
+    const alice = await bizOf('Glow Studio');
+    const first = await as(ALICE, () => db.query('select * from public.ensure_weekly_actions($1, $2)', [alice, MONDAY]), { keep: true });
+    assert.equal(first.rows.length, 3);
+    const again = await as(CARA, () => db.query('select * from public.ensure_weekly_actions($1, $2)', [alice, MONDAY]), { keep: true });
+    assert.deepEqual(again.rows.map((r) => r.id), first.rows.map((r) => r.id));
+    const id = first.rows[0].id;
+    const ticked = await as(CARA, () => db.query('update public.weekly_actions set done = true, done_at = now() where id = $1 returning done', [id]), { keep: true });
+    assert.equal(ticked.rows[0].done, true);
+    await assert.rejects(as(CARA, () => db.query(`update public.weekly_actions set title = 'x' where id = $1`, [id])), /permission denied/);
+    await assert.rejects(as(ALICE, () => db.query('select * from public.ensure_weekly_actions($1, $2)', [alice, '2026-12-01'])), /Monday/);
+    await assert.rejects(as(BOB, () => db.query('select * from public.ensure_weekly_actions($1, $2)', [alice, MONDAY])), /Not a member/);
+  });
+
+  test('only the owner assigns actions', async () => {
+    const alice = await bizOf('Glow Studio');
+    const id = (await db.query('select id from public.weekly_actions where business_id = $1 and position = 1', [alice])).rows[0].id;
+    await as(ALICE, () => db.query(`select public.assign_weekly_action($1, 'front_of_house')`, [id]), { keep: true });
+    const row = await db.query('select assignee from public.weekly_actions where id = $1', [id]);
+    assert.equal(row.rows[0].assignee, 'front_of_house');
+    await assert.rejects(as(CARA, () => db.query(`select public.assign_weekly_action($1, 'va')`, [id])), /Only the owner/);
+  });
+});

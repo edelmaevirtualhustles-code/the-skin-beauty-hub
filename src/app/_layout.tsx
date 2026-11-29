@@ -46,6 +46,8 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && onboarded}>
         <Stack.Screen name="home" options={{ title: 'Home · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="designs" options={{ title: 'Branded designs · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="plan" options={{ title: 'Your plan · The Skin & Beauty Hub' }} />
         <Stack.Screen name="settings" options={{ title: 'Brand settings · The Skin & Beauty Hub' }} />
         <Stack.Screen name="invoices/index" options={{ title: 'Invoices and purchases · The Skin & Beauty Hub' }} />
         <Stack.Screen name="invoices/new" options={{ title: 'New invoice · The Skin & Beauty Hub' }} />

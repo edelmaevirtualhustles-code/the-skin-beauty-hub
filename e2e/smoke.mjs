@@ -38,6 +38,10 @@ const results = { onboarded: false };
 for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 900 }]) {
   results.onboarded = false;
   results.invoice = null;
+  results.checkins = [];
+  results.actions = ['Post this week’s campaign post', 'Send one message to a client you haven’t seen in a while', 'Check in: how many bookings came from your marketing?'].map(
+    (title, position) => ({ id: `a${position}`, position, title, assignee: null, done: false }),
+  );
   results.fontStyle = null;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
@@ -91,6 +95,20 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
       return json((req.headers().accept ?? '').includes('vnd.pgrst.object') ? (rows[0] ?? null) : rows);
     }
     if (url.pathname === '/rest/v1/purchases') return json([]);
+    if (url.pathname === '/rest/v1/booking_checkins') {
+      if (req.method() === 'POST') {
+        results.checkins.push(req.postDataJSON());
+        return route.fulfill({ status: 201 });
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      return json(results.checkins.map((c) => ({ campaign: c.campaign, bookings: c.bookings, checkin_date: today })));
+    }
+    if (url.pathname === '/rest/v1/rpc/ensure_weekly_actions') return json(results.actions);
+    if (url.pathname === '/rest/v1/weekly_actions' && req.method() === 'PATCH') {
+      const id = url.searchParams.get('id')?.replace('eq.', '');
+      Object.assign(results.actions.find((a) => a.id === id) ?? {}, req.postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
     return json({ message: `unmocked ${url.pathname}` }, 404);
   });
 
@@ -127,6 +145,7 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   // Sign up path.
   await page.getByRole('link', { name: 'Create an account' }).click();
   await page.getByRole('heading', { name: 'Create your account' }).waitFor();
+  check(`${v}: sign up shows the monthly price and the no-contract promise`, (await page.getByText('$49 a week, about $212 a month').isVisible()) && (await page.getByText('No contract').isVisible()));
   await field(page, 'Email').fill('new@example.com');
   await field(page, 'Password').fill('glowing1');
   await field(page, 'Confirm password').fill('glowing1');
@@ -168,6 +187,38 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   check(`${v}: Home shows the saved profile`, await page.getByText('warm, calm, expert').isVisible());
   await axe(page, `${v} home`);
   if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/home-phone.png', fullPage: true });
+
+  // Home headline: bookings from campaigns, this week's actions, trackable link.
+  await page.getByRole('button', { name: 'Add 1 booking' }).click();
+  await page.getByText(/Added 1 booking from/).waitFor();
+  check(`${v}: one-tap booking check-in is saved`, results.checkins[0]?.bookings === 1 && /campaign$/.test(results.checkins[0]?.campaign ?? ''), JSON.stringify(results.checkins));
+  check(`${v}: Home headline shows bookings from campaigns`, await page.getByLabel('1 bookings from campaigns this month').isVisible());
+  await page.getByRole('checkbox', { name: 'Post this week’s campaign post' }).click();
+  await page.waitForTimeout(300);
+  check(`${v}: weekly action ticks off`, results.actions[0].done === true && Boolean(results.actions[0].done_at));
+  check(`${v}: invoices sit under More on Home`, await page.getByRole('link', { name: 'Invoices and purchases' }).isVisible());
+  await axe(page, `${v} home with bookings`);
+  if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/home-bookings-phone.png', fullPage: true });
+
+  // Branded designs.
+  await page.getByRole('link', { name: 'Create branded designs' }).click();
+  await page.getByRole('heading', { name: 'Branded post designs' }).waitFor();
+  await field(page, 'Offer line (optional)').fill('Free LED add-on this December');
+  check(`${v}: five branded designs render`, (await page.locator('svg text').filter({ hasText: 'FREE LED ADD-ON THIS DECEMBER' }).count()) === 5);
+  check(`${v}: "why this is yours" names the service and voice`, await page.getByText(/your voice: warm, calm, expert/).isVisible());
+  await axe(page, `${v} designs`);
+  if (v === 'desktop') {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PNG: Offer post, burgundy' }).click()]);
+    check(`${v}: PNG download`, download.suggestedFilename() === 'glow-studio-offer-dark.png', download.suggestedFilename());
+    await page.screenshot({ path: 'e2e/screenshots/designs-desktop.png', fullPage: true });
+  }
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'Your plan and pricing' }).filter({ visible: true }).click();
+  await page.getByText('$49 a week, about $212 a month').filter({ visible: true }).waitFor();
+  check(`${v}: plan page shows the simple pricing promise`, await page.getByText('Cancel any time, straight from Settings').filter({ visible: true }).isVisible());
+  await axe(page, `${v} plan`);
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
 
   // Invoices: create one from a service, check the tax line, record a payment.
   await page.getByRole('link', { name: 'Invoices and purchases' }).click();

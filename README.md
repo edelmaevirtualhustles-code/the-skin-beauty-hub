@@ -18,7 +18,18 @@ Supabase provides sign in and the database; the web app is hosted on Netlify.
 - **Brand settings** (`/settings`): business logo upload (PNG, JPG or WebP, up
   to 2 MB, stored privately), font style (Elegant or Modern), tax name and
   rate, address and business number. Owners edit; other roles view.
-- **Invoices and purchases** (`/invoices`): invoices for services and
+- **Home built around bookings:** the headline is bookings from campaigns
+  this month, with a one-tap check-in, a trackable booking link (UTM-tagged
+  per campaign), and this week's three actions that anyone can tick off and
+  the owner can assign to a role.
+- **Branded post designs** (`/designs`): five post and story designs from the
+  member's service, price, offer, logo, colour and font style, with a "why
+  this is yours" note. Download as PNG or as SVG for Canva (web).
+- **Simple pricing** (`/plan` and sign up): $49 a week (about $212 a month)
+  or $179 a month, $149 onboarding, cancel any time, no contract, no add-ons,
+  start today with the cohort activation as a bonus. Prices live in
+  `src/lib/plans.ts`. Online billing is not switched on yet.
+- **Invoices and purchases** (`/invoices`, under More on Home): invoices for services and
   products with the business logo, an accent colour and font style, discounts,
   tax-inclusive totals, automatic numbering (INV-0001), payment recording with
   method, mark unpaid, edit, duplicate and share as text. Owners also record

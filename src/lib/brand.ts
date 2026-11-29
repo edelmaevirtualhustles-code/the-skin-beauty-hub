@@ -75,3 +75,15 @@ export async function saveBrand(client: SupabaseClient, businessId: string, b: B
   const { error } = await client.from('business_profile').update(b).eq('business_id', businessId);
   if (error) throw error;
 }
+
+/** Fetches the private logo and returns it as a data: URL, so designs can embed it. */
+export async function logoDataUrl(client: SupabaseClient, path: string): Promise<string | null> {
+  const { data, error } = await client.storage.from(LOGO_BUCKET).download(path);
+  if (error || !data) return null;
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(data);
+  });
+}

@@ -2,6 +2,7 @@ import { Link, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { type TextInputInstance, View } from 'react-native';
 import { AuthLayout } from '@/components/AuthLayout';
+import { PricingPromise } from '@/components/PricingPromise';
 import { AppText, Button, Notice, TextField } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { authRedirect } from '@/lib/redirects';
@@ -124,6 +125,7 @@ export default function SignUp() {
         />
       </View>
       <Button label="Create account" onPress={submit} loading={submitting} fullWidth />
+      <PricingPromise />
       <View style={{ gap: space.sm }}>
         <AppText variant="supporting" tone="muted">
           Already have an account?

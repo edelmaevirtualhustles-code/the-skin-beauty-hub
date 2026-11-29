@@ -1,42 +1,20 @@
 import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { BusinessLogo } from '@/components/BusinessLogo';
+import { BookingsCard } from '@/components/home/BookingsCard';
+import { TrackedLink } from '@/components/home/TrackedLink';
+import { WeeklyActions } from '@/components/home/WeeklyActions';
 import { Loading } from '@/components/Loading';
-import { AppText, BrandMark, Button, Card, Notice, Screen } from '@/components/ui';
+import { AppText, Button, Card, Notice, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { BUSINESS_TYPES, type BusinessProfile, countryName, fetchProfile, WORKSPACE_MODES } from '@/lib/onboarding';
+import { formatMoney } from '@/lib/invoices';
+import { BUSINESS_TYPES, countryName, WORKSPACE_MODES } from '@/lib/onboarding';
+import { useProfile } from '@/lib/useProfile';
 import { space } from '@/theme/theme';
 
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(price);
-  } catch {
-    return `${currency} ${price.toFixed(2)}`;
-  }
-}
-
 export default function Home() {
-  const { client, activeBusiness, session, signOut } = useAuth();
-  const [profile, setProfile] = useState<BusinessProfile | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!activeBusiness) return;
-    let live = true;
-    fetchProfile(client, activeBusiness.id)
-      .then((p) => {
-        if (!live) return;
-        setProfile(p);
-        setState('ready');
-      })
-      .catch(() => live && setState('error'));
-    return () => {
-      live = false;
-    };
-  }, [client, activeBusiness, attempt]);
-
+  const { activeBusiness, session, signOut } = useAuth();
+  const { profile, state, retry } = useProfile();
   if (!activeBusiness) return <Loading />;
 
   const typeLabel = BUSINESS_TYPES.find((t) => t.value === activeBusiness.business_type)?.label;
@@ -44,71 +22,86 @@ export default function Home() {
 
   return (
     <Screen title="Home" width="content">
-      <BrandMark />
       <BusinessLogo name={activeBusiness.name} path={activeBusiness.logo_path} />
       <View style={{ gap: space.sm }}>
         <AppText variant="overline">Home</AppText>
         <AppText variant="pageHeading">Welcome, {activeBusiness.name}</AppText>
-        <AppText>Your business profile is set up. It fills in every campaign you create.</AppText>
+        <AppText>Here’s what your marketing brought in, and the three things to do this week.</AppText>
       </View>
 
-      <View style={{ gap: space.md }}>
-        <Link href="/invoices" asChild>
-          <Button label="Invoices and purchases" />
+      <BookingsCard />
+      <WeeklyActions />
+
+      <Card tone="blush">
+        <AppText variant="sectionHeading">Branded post designs</AppText>
+        <AppText>Post and story designs with your logo, colours, fonts and offer, ready to post or edit in Canva.</AppText>
+        <Link href="/designs" asChild>
+          <Button label="Create branded designs" />
         </Link>
-        <Link href="/settings" asChild>
-          <Button variant="secondary" label="Brand settings: logo, fonts and tax" />
-        </Link>
-      </View>
+      </Card>
 
       {state === 'loading' ? <Loading label="Loading your profile" /> : null}
       {state === 'error' ? (
         <View style={{ gap: space.md }}>
           <Notice tone="error" message="We could not load your profile. Check your connection and try again." />
-          <Button label="Try again" variant="secondary" onPress={() => {
-              setState('loading');
-              setAttempt((n) => n + 1);
-            }} />
+          <Button label="Try again" variant="secondary" onPress={retry} />
         </View>
       ) : null}
 
       {state === 'ready' && profile ? (
-        <Card>
-          <AppText variant="sectionHeading" tone="brand">
-            Your business profile
-          </AppText>
-          <View style={{ gap: space.xs }}>
-            <AppText variant="label">Country</AppText>
-            <AppText>{countryName(activeBusiness.country)}</AppText>
-          </View>
-          <View style={{ gap: space.xs }}>
-            <AppText variant="label">Business type</AppText>
-            <AppText>{typeLabel}</AppText>
-          </View>
-          <View style={{ gap: space.xs }}>
-            <AppText variant="label">How you work</AppText>
-            <AppText>{modeLabel}</AppText>
-          </View>
-          <View style={{ gap: space.xs }}>
-            <AppText variant="label">Services</AppText>
-            {profile.services.map((s, i) => (
-              <AppText key={`${s.name}-${i}`}>
-                {s.name}: {formatPrice(s.price, profile.currency)}
-              </AppText>
-            ))}
-          </View>
-          {profile.booking_link ? (
+        <>
+          <TrackedLink bookingLink={profile.booking_link} />
+          <Card>
+            <AppText variant="sectionHeading" tone="brand">
+              Your business profile
+            </AppText>
+            <AppText variant="supporting">Every campaign and design is written from these details, so it sounds like you.</AppText>
             <View style={{ gap: space.xs }}>
-              <AppText variant="label">Booking link</AppText>
-              <AppText selectable>{profile.booking_link}</AppText>
+              <AppText variant="label">Country</AppText>
+              <AppText>{countryName(activeBusiness.country)}</AppText>
             </View>
-          ) : null}
-          <View style={{ gap: space.xs }}>
-            <AppText variant="label">Brand voice</AppText>
-            <AppText>{profile.brand_voice.join(', ')}</AppText>
-          </View>
-        </Card>
+            <View style={{ gap: space.xs }}>
+              <AppText variant="label">Business type</AppText>
+              <AppText>{typeLabel}</AppText>
+            </View>
+            <View style={{ gap: space.xs }}>
+              <AppText variant="label">How you work</AppText>
+              <AppText>{modeLabel}</AppText>
+            </View>
+            <View style={{ gap: space.xs }}>
+              <AppText variant="label">Services</AppText>
+              {profile.services.map((s, i) => (
+                <AppText key={`${s.name}-${i}`}>
+                  {s.name}: {formatMoney(s.price, profile.currency)}
+                </AppText>
+              ))}
+            </View>
+            {profile.booking_link ? (
+              <View style={{ gap: space.xs }}>
+                <AppText variant="label">Booking link</AppText>
+                <AppText selectable>{profile.booking_link}</AppText>
+              </View>
+            ) : null}
+            <View style={{ gap: space.xs }}>
+              <AppText variant="label">Brand voice</AppText>
+              <AppText>{profile.brand_voice.join(', ')}</AppText>
+            </View>
+          </Card>
+        </>
       ) : null}
+
+      <View style={{ gap: space.md }} role="navigation" accessibilityLabel="More">
+        <AppText variant="sectionHeading">More</AppText>
+        <Link href="/settings" asChild>
+          <Button variant="secondary" label="Brand settings: logo, fonts and tax" />
+        </Link>
+        <Link href="/plan" asChild>
+          <Button variant="secondary" label="Your plan and pricing" />
+        </Link>
+        <Link href="/invoices" asChild>
+          <Button variant="secondary" label="Invoices and purchases" />
+        </Link>
+      </View>
 
       <Card tone="blush">
         <AppText variant="cardHeading">Signed in</AppText>
