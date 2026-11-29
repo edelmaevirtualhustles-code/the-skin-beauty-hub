@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "The Skin & Beauty Hub",
+    "slug": "the-skin-beauty-hub",
+    "scheme": "skinbeautyhub",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFFFF",
+    "primaryColor": "#650D28",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.virtualhustles.skinbeautyhub"
+    },
+    "android": {
+      "package": "com.virtualhustles.skinbeautyhub",
+      "adaptiveIcon": {
+        "backgroundColor": "#650D28",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "The Skin & Beauty Hub",
+      "shortName": "Beauty Hub",
+      "themeColor": "#650D28",
+      "backgroundColor": "#FFFFFF",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-font"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

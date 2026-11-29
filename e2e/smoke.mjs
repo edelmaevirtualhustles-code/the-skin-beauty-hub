@@ -1,0 +1,166 @@
+// Browser smoke test of the built web app (npm run build:web first).
+// Supabase is mocked at the network layer, so no real project or key is needed.
+// Run: npm run test:e2e
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
+import { serve } from './serve.mjs';
+
+const require = createRequire(import.meta.url);
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const BASE = 'http://localhost:4173';
+const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'edel@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+
+let failures = 0;
+// Earlier stack screens stay mounted but hidden and inert, so only match visible fields.
+const field = (page, label) => page.getByLabel(label, { exact: true }).filter({ visible: true });
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'ok    ' : 'FAIL  '} ${name}${detail ? ` (${detail})` : ''}`);
+  if (!ok) failures++;
+}
+
+async function axe(page, label) {
+  // evaluate() runs outside the page CSP, which (correctly) blocks inline scripts.
+  await page.evaluate(axeSource);
+  const result = await page.evaluate(async () => {
+    // eslint-disable-next-line no-undef
+    const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
+    return r.violations.map((v) => `${v.id}: ${v.nodes.length} node(s) e.g. ${v.nodes[0]?.html?.slice(0, 120)}`);
+  });
+  check(`axe WCAG AA on ${label}`, result.length === 0, result.join(' | '));
+}
+
+const server = await serve();
+// In CI run `npx playwright install chromium` first; PW_CHROMIUM_PATH points at a preinstalled browser.
+const browser = await chromium.launch(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {});
+const results = { onboarded: false };
+
+for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 900 }]) {
+  results.onboarded = false;
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const consoleErrors = [];
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('pageerror', (e) => consoleErrors.push(e.message));
+
+  await page.route('https://fpgynwkovhhrjokclhja.supabase.co/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/auth/v1/signup') return json({ ...USER, identities: [{}], confirmation_sent_at: new Date().toISOString() });
+    if (url.pathname === '/auth/v1/token') {
+      const body = req.postDataJSON();
+      if (body.password !== 'glowing1') return json({ code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
+      return json({ access_token: 'header.eyJzdWIiOiIxIn0.sig', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: USER });
+    }
+    if (url.pathname === '/auth/v1/user') return json(USER);
+    if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 });
+    if (url.pathname === '/rest/v1/members')
+      return json(results.onboarded ? [{ role: 'owner', businesses: { id: 'b1', name: 'Glow Studio', country: 'NZ', business_type: 'solo_therapist', workspace_mode: 'solo' } }] : []);
+    if (url.pathname === '/rest/v1/rpc/complete_onboarding') {
+      results.payload = req.postDataJSON();
+      results.onboarded = true;
+      return json('b1');
+    }
+    if (url.pathname === '/rest/v1/business_profile') {
+      const row = { business_id: 'b1', currency: 'NZD', services: [{ name: 'Facial', price: 120 }], booking_link: null, brand_voice: ['warm', 'calm', 'expert'], sample_post: null };
+      return json((req.headers().accept ?? '').includes('vnd.pgrst.object') ? row : [row]);
+    }
+    return json({ message: `unmocked ${url.pathname}` }, 404);
+  });
+
+  const v = viewport.name;
+  await page.goto(`${BASE}/`);
+  await page.getByRole('heading', { name: 'Welcome back' }).waitFor();
+  check(`${v}: signed-out visitors land on sign in`, page.url().endsWith('/sign-in'), page.url());
+  check(`${v}: page title`, (await page.title()).startsWith('Welcome back'), await page.title());
+
+  const font = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family).join(',');
+  });
+  check(`${v}: Montserrat loads under the CSP`, font.includes('Montserrat_600SemiBold') && font.includes('Montserrat_400Regular'), font);
+  const scrollW = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  check(`${v}: no horizontal scroll`, scrollW);
+  await axe(page, `${v} sign in`);
+
+  // Validation, then a wrong password.
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  check(`${v}: empty sign in shows field errors`, await page.getByText('Enter your email address.').isVisible());
+  await field(page, 'Email').fill('edel@example.com');
+  await field(page, 'Password').fill('wrong');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByText(/do not match/).waitFor();
+  check(`${v}: wrong password shows a plain-language error`, true);
+
+  // Keyboard: Tab reaches the Show password control and it has a visible focus ring.
+  await field(page, 'Password').focus();
+  await page.keyboard.press('Tab');
+  const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle + ' ' + getComputedStyle(document.activeElement).outlineWidth);
+  check(`${v}: focused control shows a 2px focus ring`, outline.includes('solid') && outline.includes('2px'), outline);
+
+  // Sign up path.
+  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByRole('heading', { name: 'Create your account' }).waitFor();
+  await field(page, 'Email').fill('new@example.com');
+  await field(page, 'Password').fill('glowing1');
+  await field(page, 'Confirm password').fill('glowing1');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+  check(`${v}: sign up asks for email confirmation`, true);
+  await page.getByRole('link', { name: 'Back to sign in' }).click();
+
+  // Sign in → onboarding.
+  await field(page, 'Email').fill('edel@example.com');
+  await field(page, 'Password').fill('glowing1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('heading', { name: 'Your business' }).waitFor();
+  check(`${v}: a new account goes to onboarding`, page.url().endsWith('/onboarding'), page.url());
+  const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.endsWith('-code-verifier')));
+  check(`${v}: no session token in localStorage`, stored.length === 0, stored.join(','));
+  await axe(page, `${v} onboarding`);
+
+  await field(page, 'Business name').fill('Glow Studio');
+  await field(page, 'Country').fill('new z');
+  await page.getByRole('radio', { name: 'New Zealand' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: /^Solo therapist/ }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: /^I work alone/ }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await field(page, 'Service name').fill('Facial');
+  await field(page, 'Price (NZD)').fill('120');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await field(page, 'Word 1').fill('warm');
+  await field(page, 'Word 2').fill('calm');
+  await field(page, 'Word 3').fill('expert');
+  await axe(page, `${v} onboarding step 5`);
+  await page.getByRole('button', { name: 'Finish setup' }).click();
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).waitFor();
+  check(`${v}: finishing onboarding opens Home`, page.url().endsWith('/home'), page.url());
+  check(`${v}: onboarding payload`, results.payload?.p_country === 'NZ' && results.payload?.p_currency === 'NZD' && results.payload?.p_workspace_mode === 'solo', JSON.stringify(results.payload));
+  await page.getByText(/Facial/).first().waitFor();
+  check(`${v}: Home shows the saved profile`, await page.getByText('warm, calm, expert').isVisible());
+  await axe(page, `${v} home`);
+  if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/home-phone.png', fullPage: true });
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('heading', { name: 'Welcome back' }).waitFor();
+  check(`${v}: sign out returns to sign in`, true);
+
+  await page.goto(`${BASE}/design-system`);
+  await page.getByRole('heading', { name: 'Colour' }).waitFor();
+  await axe(page, `${v} design system`);
+  if (v === 'desktop') await page.screenshot({ path: 'e2e/screenshots/design-system-desktop.png', fullPage: true });
+
+  const cspErrors = consoleErrors.filter((e) => /Content Security Policy|Refused to/i.test(e));
+  check(`${v}: no CSP violations`, cspErrors.length === 0, cspErrors.join(' | '));
+  const otherErrors = consoleErrors.filter((e) => !/Failed to load resource: the server responded with a status of 400/.test(e) && !cspErrors.includes(e));
+  check(`${v}: no console errors`, otherErrors.length === 0, otherErrors.slice(0, 3).join(' | '));
+  await context.close();
+}
+
+await browser.close();
+server.close();
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);

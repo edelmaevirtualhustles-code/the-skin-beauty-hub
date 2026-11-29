@@ -1,0 +1,65 @@
+# Supabase setup
+
+Project URL: `https://fpgynwkovhhrjokclhja.supabase.co`
+
+Do these once in the Supabase dashboard. Nothing here needs a password or a
+secret key to be shared with anyone.
+
+## 1. Create the database tables
+
+Pick one:
+
+- **Dashboard:** open SQL Editor, paste the contents of
+  `supabase/migrations/20261129000000_auth_onboarding.sql`, and press Run.
+- **Supabase CLI:** `npx supabase login`, then
+  `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
+
+This creates `businesses`, `members` and `business_profile`, turns on Row Level
+Security for all three, and adds the `complete_onboarding` function the app
+calls at the end of setup. Run it once; later migrations go in the same folder.
+
+## 2. Email sign in
+
+Authentication → Sign In / Providers → Email:
+
+- Email provider: on.
+- Confirm email: on (recommended). New accounts get a confirmation link and
+  the app shows a "Check your email" screen with a Resend button. If you turn
+  it off, sign up goes straight to onboarding.
+- Minimum password length: 8 (the app asks for 8 with a letter and a number).
+
+## 3. Redirect URLs
+
+Authentication → URL Configuration:
+
+- **Site URL:** your Netlify production address, for example
+  `https://skinbeautyhub.netlify.app` (or your custom domain).
+- **Redirect URLs** (add each):
+  - `https://skinbeautyhub.netlify.app/**`
+  - `https://deploy-preview-*--skinbeautyhub.netlify.app/**` (Netlify previews)
+  - `http://localhost:8081/**` (local development)
+  - `skinbeautyhub://**` (the native apps, later)
+
+Replace `skinbeautyhub` with your real Netlify site name. Without these,
+confirmation and password reset links fail on that address.
+
+## 4. Keys
+
+Project Settings → API Keys. Copy the **anon / publishable** key into Netlify
+(see the README). It is safe in the browser because Row Level Security
+protects every table. The **service role / secret** key must never go in the
+app, the repo or chat; later Netlify Functions read it from Netlify's
+environment settings only.
+
+## How access works
+
+- Every row belongs to a business (`business_id`).
+- `members` says who can see a business and their role: owner,
+  front_of_house, integrator or va.
+- Members can read their own business, team and profile. Only owners can
+  edit the business and profile. Nobody can read another business's rows.
+- Businesses are created only by `complete_onboarding`, which makes the
+  business, the owner membership and the profile in one transaction.
+- Team invitations and role changes arrive with team delegation (phase 9).
+
+`npm run test:db` checks all of this against a real Postgres engine.

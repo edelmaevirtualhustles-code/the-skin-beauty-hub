@@ -1,3 +1,82 @@
 # The Skin & Beauty Hub
 
-Plan. Create. Implement. Grow. A marketing workspace for skin and beauty businesses, by Virtual Hustles.
+Plan. Create. Implement. Grow. A marketing workspace for skin and beauty
+businesses, by Virtual Hustles.
+
+One Expo (React Native + TypeScript) codebase for web, PWA, iOS and Android.
+Supabase provides sign in and the database; the web app is hosted on Netlify.
+
+## What's built so far
+
+- **Phase 1, sign in and onboarding:** email and password sign up (with email
+  confirmation and resend), sign in, forgot and reset password, sign out, and a
+  five-step business setup (name and country, business type, solo or team,
+  services and prices with booking link, brand voice). The answers are saved in
+  one transaction and shown on Home.
+- **Phase 2, design system:** burgundy and white tokens, Montserrat, accessible
+  components, and a live reference page at `/design-system`.
+
+Not built yet: the service worker and install prompt, the sidebar and bottom
+navigation, and phases 3 onward. Nothing in the app pretends to do these.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env   # then paste the Supabase anon key into .env
+npm run web            # opens http://localhost:8081
+```
+
+## Checks
+
+```bash
+npm run typecheck
+npm run lint
+npm test            # unit, component, screen and colour-contrast tests
+npm run test:db     # migrations and Row Level Security, on an in-process Postgres
+npm run build:web   # static site in dist/
+npm run test:e2e    # browser test of dist/: phone and desktop, axe WCAG AA, CSP
+```
+
+CI runs all of these on every pull request.
+
+## Deploy on Netlify
+
+1. In Netlify, add a site from this GitHub repo. `netlify.toml` already sets
+   the build command (`npx expo export --platform web`), the `dist` folder,
+   Node 22, the SPA fallback and the security headers.
+2. Site configuration → Environment variables:
+   - `EXPO_PUBLIC_SUPABASE_URL` = `https://fpgynwkovhhrjokclhja.supabase.co`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY` = the anon / publishable key from
+     Supabase → Project Settings → API Keys
+3. Deploy, then finish [docs/supabase-setup.md](docs/supabase-setup.md)
+   (run the migration and add the Netlify URLs to Supabase's redirect list).
+
+If the two variables are missing, the deployed site shows a "Setup needed"
+page instead of a broken sign in.
+
+Secret keys (Supabase service role, Anthropic, Stripe) are only ever set in
+the Netlify or Supabase dashboards, never in this repo and never with an
+`EXPO_PUBLIC_` prefix.
+
+## Project layout
+
+```
+src/app/            routes (Expo Router): sign-in, sign-up, forgot-password,
+                    reset-password, auth/callback, onboarding, home, design-system
+src/components/ui/  design system components
+src/theme/          tokens (theme.ts) and contrast checks
+src/lib/            Supabase client, auth state, validation, onboarding data
+supabase/           SQL migrations and RLS tests
+netlify.toml        build, redirects and security headers
+docs/               setup and design system guides
+```
+
+## Security notes
+
+- Web: session tokens are kept in memory only, never in localStorage, so a
+  page reload signs you out. Native: tokens are stored in the iOS Keychain or
+  Android Keystore.
+- Email links use the PKCE flow. The short-lived code verifier is the only
+  thing written to browser storage, and Supabase deletes it once used.
+- Every table has Row Level Security; see `docs/supabase-setup.md`.
