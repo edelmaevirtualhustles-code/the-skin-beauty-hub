@@ -1,12 +1,12 @@
 import { designFileName, layoutDesign, toSvg, wrap } from './designs';
 import { campaignSlug, summariseBookings, trackedBookingLink, validateCheckin, weekStart } from './growth';
-import { monthlyEquivalent, PLANS } from './plans';
+import { monthlyEquivalent, PRICE_LINE, SETUP_FEE_LINE } from './plans';
 
 describe('pricing', () => {
   test('shows the monthly equivalent of the weekly price', () => {
-    expect(monthlyEquivalent(49)).toBe(212);
-    expect(PLANS[0]!.summary).toBe('$49 a week, about $212 a month');
-    expect(PLANS[1]!.summary).toBe('$179 a month');
+    expect(monthlyEquivalent(59)).toBe(256);
+    expect(PRICE_LINE).toBe('$59 a week, about $256 a month');
+    expect(SETUP_FEE_LINE).toBe('One-time setup: $149');
   });
 });
 

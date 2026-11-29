@@ -58,6 +58,7 @@ export type BrandSettings = {
   business_number: string | null;
   tax_name: string;
   tax_rate: number;
+  weekly_email: boolean;
 };
 
 export function validateBrand(b: { tax_name: string; tax_rate: string; address: string; business_number: string }): Record<string, string> {

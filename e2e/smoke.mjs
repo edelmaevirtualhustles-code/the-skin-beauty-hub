@@ -145,7 +145,7 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   // Sign up path.
   await page.getByRole('link', { name: 'Create an account' }).click();
   await page.getByRole('heading', { name: 'Create your account' }).waitFor();
-  check(`${v}: sign up shows the monthly price and the no-contract promise`, (await page.getByText('$49 a week, about $212 a month').isVisible()) && (await page.getByText('No contract').isVisible()));
+  check(`${v}: sign up shows the monthly price and the no-contract promise`, (await page.getByText('$59 a week, about $256 a month').isVisible()) && (await page.getByText('No contract').isVisible()));
   await field(page, 'Email').fill('new@example.com');
   await field(page, 'Password').fill('glowing1');
   await field(page, 'Confirm password').fill('glowing1');
@@ -213,9 +213,11 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
     await page.screenshot({ path: 'e2e/screenshots/designs-desktop.png', fullPage: true });
   }
   await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
-  await page.getByRole('link', { name: 'Your plan and pricing' }).filter({ visible: true }).click();
-  await page.getByText('$49 a week, about $212 a month').filter({ visible: true }).waitFor();
+  await page.getByRole('link', { name: 'Plan, pricing and help' }).filter({ visible: true }).click();
+  await page.getByText('$59 a week, about $256 a month').filter({ visible: true }).waitFor();
   check(`${v}: plan page shows the simple pricing promise`, await page.getByText('Cancel any time, straight from Settings').filter({ visible: true }).isVisible());
+  check(`${v}: plan page shows the setup fee and founders line`, await page.getByText('One-time setup: $149').filter({ visible: true }).isVisible() && await page.getByText(/Founding members keep their price and their bonuses/).filter({ visible: true }).first().isVisible());
+  check(`${v}: plan page shows the support reply time`, await page.getByText(/We reply within 24 to 48 hours/).filter({ visible: true }).first().isVisible());
   await axe(page, `${v} plan`);
   await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
   await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();

@@ -15,7 +15,9 @@ Pick one:
   `20261129100000_brand_invoices.sql` (brand settings, the private
   `business-logos` storage bucket and its policies, invoices and purchases),
   then `20261129200000_bookings_weekly_actions.sql` (booking check-ins and
-  weekly actions).
+  weekly actions), then `20261129300000_weekly_email.sql` (the Monday email:
+  the owner's on/off setting, the `nudge_sends` log and the
+  `weekly_nudge_recipients` function, which only the service role can call).
 - **Supabase CLI:** `npx supabase login`, then
   `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
 
@@ -54,7 +56,9 @@ Project Settings → API Keys. Copy the **anon / publishable** key into Netlify
 (see the README). It is safe in the browser because Row Level Security
 protects every table. The **service role / secret** key must never go in the
 app, the repo or chat; later Netlify Functions read it from Netlify's
-environment settings only.
+environment settings only. The Monday email function
+(`netlify/functions/weekly-nudge.mts`) is the first one that needs it: set it
+in Netlify as `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## How access works
 

@@ -47,6 +47,7 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
   const [taxRate, setTaxRate] = useState(String(profile.tax_rate));
   const [address, setAddress] = useState(profile.address ?? '');
   const [businessNumber, setBusinessNumber] = useState(profile.business_number ?? '');
+  const [weeklyEmail, setWeeklyEmail] = useState<'on' | 'off'>(profile.weekly_email === false ? 'off' : 'on');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
@@ -105,6 +106,7 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
         tax_rate: Number(taxRate.trim()),
         address: address.trim() || null,
         business_number: businessNumber.trim() || null,
+        weekly_email: weeklyEmail === 'on',
       });
       await refreshBusinesses();
       setNotice({ tone: 'success', message: 'Your brand settings are saved.' });
@@ -153,6 +155,24 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
         <TextField label="Tax rate (%)" hint="Your prices include this tax. Use 0 if you are not registered." value={taxRate} onChangeText={setTaxRate} keyboardType="decimal-pad" error={errors.tax_rate} editable={isOwner} />
         <TextField label="Business address (optional)" value={address} onChangeText={setAddress} error={errors.address} multiline editable={isOwner} />
         <TextField label="Business number (optional)" hint="For example your ABN, NZBN or VAT number" value={businessNumber} onChangeText={setBusinessNumber} error={errors.business_number} editable={isOwner} />
+      </Card>
+
+      <Card>
+        <AppText variant="sectionHeading" tone="brand">Monday email</AppText>
+        <AppText>Each Monday we email you this week’s 3 actions, last week’s bookings from your campaigns, and a message you can send to a client you haven’t seen in a while.</AppText>
+        {isOwner ? (
+          <ChoiceList
+            label="Send me the Monday email"
+            value={weeklyEmail}
+            onChange={setWeeklyEmail}
+            options={[
+              { value: 'on', label: 'Yes, send it' },
+              { value: 'off', label: 'No, switch it off' },
+            ]}
+          />
+        ) : (
+          <AppText variant="supporting">{weeklyEmail === 'on' ? 'The owner gets this email.' : 'The owner has switched this email off.'}</AppText>
+        )}
       </Card>
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}

@@ -337,3 +337,45 @@ describe('bookings from campaigns and weekly actions', () => {
     await assert.rejects(as(CARA, () => db.query(`select public.assign_weekly_action($1, 'va')`, [id])), /Only the owner/);
   });
 });
+
+describe('weekly email', () => {
+  const NEXT_MONDAY = '2026-12-07';
+  const asService = async (fn) => {
+    await db.exec('begin');
+    try {
+      await db.exec('set local role service_role');
+      const r = await fn();
+      await db.exec('commit');
+      return r;
+    } catch (err) {
+      await db.exec('rollback');
+      throw err;
+    }
+  };
+
+  test('members cannot read the recipient list or the send log', async () => {
+    await assert.rejects(as(ALICE, () => db.query('select * from public.weekly_nudge_recipients($1)', [NEXT_MONDAY])), /permission denied/);
+    await assert.rejects(as(ALICE, () => db.query('select * from public.nudge_sends')), /permission denied/);
+  });
+
+  test('the service role gets each owner once, with last week’s bookings and this week’s actions', async () => {
+    const alice = (await db.query(`select id from public.businesses where name = 'Glow Studio'`)).rows[0].id;
+    await db.query(`insert into public.booking_checkins (business_id, campaign, checkin_date, bookings) values ($1, 'December glow', '2026-12-03', 2)`, [alice]);
+    const { rows } = await asService(() => db.query('select * from public.weekly_nudge_recipients($1)', [NEXT_MONDAY]));
+    const mine = rows.find((r) => r.business_id === alice);
+    assert.equal(mine.owner_email, 'alice@example.com');
+    assert.equal(mine.bookings_last_week, 2);
+    assert.equal(mine.actions.length, 3);
+    assert.equal(mine.actions[0], 'Post this week’s campaign post');
+    await asService(() => db.query('insert into public.nudge_sends (business_id, week_start) values ($1, $2)', [alice, NEXT_MONDAY]));
+    const again = await asService(() => db.query('select business_id from public.weekly_nudge_recipients($1)', [NEXT_MONDAY]));
+    assert.ok(!again.rows.some((r) => r.business_id === alice));
+  });
+
+  test('owners can switch the email off', async () => {
+    const bob = (await db.query(`select id from public.businesses where name = 'Bob Beauty'`)).rows[0].id;
+    await as(BOB, () => db.query('update public.business_profile set weekly_email = false where business_id = $1', [bob]), { keep: true });
+    const { rows } = await asService(() => db.query('select business_id from public.weekly_nudge_recipients($1)', ['2026-12-14']));
+    assert.ok(!rows.some((r) => r.business_id === bob));
+  });
+});

@@ -158,9 +158,17 @@ describe('Brand settings', () => {
     expect(await screen.findByText('Your brand settings are saved.')).toBeOnTheScreen();
     expect(mockUpdates).toContainEqual({
       table: 'business_profile',
-      patch: { font_style: 'modern', tax_name: 'GST', tax_rate: 15, address: '1 Rose St', business_number: 'ABN 1' },
+      patch: { font_style: 'modern', tax_name: 'GST', tax_rate: 15, address: '1 Rose St', business_number: 'ABN 1', weekly_email: true },
     });
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  test('owner switches off the Monday email', async () => {
+    await render(<Settings />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'No, switch it off' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save brand settings' }));
+    expect(await screen.findByText('Your brand settings are saved.')).toBeOnTheScreen();
+    expect(mockUpdates).toContainEqual({ table: 'business_profile', patch: expect.objectContaining({ weekly_email: false }) });
   });
 
   test('other roles can view but not change brand settings', async () => {

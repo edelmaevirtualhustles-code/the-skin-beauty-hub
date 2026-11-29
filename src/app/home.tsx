@@ -96,7 +96,7 @@ export default function Home() {
           <Button variant="secondary" label="Brand settings: logo, fonts and tax" />
         </Link>
         <Link href="/plan" asChild>
-          <Button variant="secondary" label="Your plan and pricing" />
+          <Button variant="secondary" label="Plan, pricing and help" />
         </Link>
         <Link href="/invoices" asChild>
           <Button variant="secondary" label="Invoices and purchases" />
