@@ -17,7 +17,11 @@ Pick one:
   then `20261129200000_bookings_weekly_actions.sql` (booking check-ins and
   weekly actions), then `20261129300000_weekly_email.sql` (the Monday email:
   the owner's on/off setting, the `nudge_sends` log and the
-  `weekly_nudge_recipients` function, which only the service role can call).
+  `weekly_nudge_recipients` function, which only the service role can call),
+  then `20261130100000_events_phase1.sql` (Events & Community: the
+  "offers injectable treatments" answer, the 12 shared event templates,
+  events, campaign kit pieces with review and approval, shared team tasks,
+  and the daily cap on AI rewrites).
 - **Supabase CLI:** `npx supabase login`, then
   `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
 

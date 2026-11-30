@@ -47,6 +47,7 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
   const [taxRate, setTaxRate] = useState(String(profile.tax_rate));
   const [address, setAddress] = useState(profile.address ?? '');
   const [businessNumber, setBusinessNumber] = useState(profile.business_number ?? '');
+  const [injectables, setInjectables] = useState<'yes' | 'no'>(profile.offers_injectables ? 'yes' : 'no');
   const [weeklyEmail, setWeeklyEmail] = useState<'on' | 'off'>(profile.weekly_email === false ? 'off' : 'on');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -107,6 +108,7 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
         address: address.trim() || null,
         business_number: businessNumber.trim() || null,
         weekly_email: weeklyEmail === 'on',
+        offers_injectables: injectables === 'yes',
       });
       await refreshBusinesses();
       setNotice({ tone: 'success', message: 'Your brand settings are saved.' });
@@ -155,6 +157,24 @@ function BrandForm({ profile }: { profile: BusinessProfile }) {
         <TextField label="Tax rate (%)" hint="Your prices include this tax. Use 0 if you are not registered." value={taxRate} onChangeText={setTaxRate} keyboardType="decimal-pad" error={errors.tax_rate} editable={isOwner} />
         <TextField label="Business address (optional)" value={address} onChangeText={setAddress} error={errors.address} multiline editable={isOwner} />
         <TextField label="Business number (optional)" hint="For example your ABN, NZBN or VAT number" value={businessNumber} onChangeText={setBusinessNumber} error={errors.business_number} editable={isOwner} />
+      </Card>
+
+      <Card>
+        <AppText variant="sectionHeading" tone="brand">Treatments you offer</AppText>
+        <AppText>Campaigns never promote injectable treatments. If you offer them, event campaigns focus on consultations, skin education and your other treatments.</AppText>
+        {isOwner ? (
+          <ChoiceList
+            label="Do you offer injectable treatments?"
+            value={injectables}
+            onChange={setInjectables}
+            options={[
+              { value: 'no', label: 'No' },
+              { value: 'yes', label: 'Yes' },
+            ]}
+          />
+        ) : (
+          <AppText variant="supporting">{injectables === 'yes' ? 'This business offers injectable treatments.' : 'This business does not offer injectable treatments.'}</AppText>
+        )}
       </Card>
 
       <Card>

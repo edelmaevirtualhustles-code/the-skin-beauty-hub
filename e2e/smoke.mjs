@@ -43,6 +43,9 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
     (title, position) => ({ id: `a${position}`, position, title, assignee: null, done: false }),
   );
   results.fontStyle = null;
+  results.events = [];
+  results.assets = [];
+  results.tasks = [];
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -109,6 +112,50 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
       Object.assign(results.actions.find((a) => a.id === id) ?? {}, req.postDataJSON());
       return route.fulfill({ status: 204 });
     }
+    // Events & Community.
+    const one = (req.headers().accept ?? '').includes('vnd.pgrst.object');
+    const idParam = (name) => url.searchParams.get(name)?.replace('eq.', '');
+    if (url.pathname === '/rest/v1/events') {
+      if (req.method() === 'POST') {
+        const ev = { id: 'e1e1e1e1-0000-4000-8000-000000000001', business_id: 'b1', template_id: null, objective: '', start_time: '', location: '', capacity: null, budget: null, audience: '', services: [], offer: '', status: 'planned', ...req.postDataJSON() };
+        results.events.push(ev);
+        return json(one ? ev : [ev], 201);
+      }
+      if (req.method() === 'PATCH') {
+        Object.assign(results.events.find((e) => e.id === idParam('id')) ?? {}, req.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
+      const rows = idParam('id') ? results.events.filter((e) => e.id === idParam('id')) : results.events;
+      return json(one ? (rows[0] ?? null) : rows);
+    }
+    if (url.pathname === '/rest/v1/rpc/save_event_assets') {
+      const { p_event_id, p_assets } = req.postDataJSON();
+      const saved = p_assets.map((a) => {
+        let row = results.assets.find((x) => x.event_id === p_event_id && x.kind === a.kind);
+        if (!row) results.assets.push((row = { id: `as-${results.assets.length}`, event_id: p_event_id, kind: a.kind }));
+        Object.assign(row, { content: a.content, status: a.needs_review ? 'needs_review' : 'draft', approved_at: null });
+        return row;
+      });
+      return json(saved);
+    }
+    if (url.pathname === '/rest/v1/rpc/approve_event_asset') {
+      const row = results.assets.find((x) => x.id === req.postDataJSON().p_asset_id);
+      Object.assign(row, { status: 'approved', approved_at: new Date().toISOString() });
+      return json(row);
+    }
+    if (url.pathname === '/rest/v1/event_assets') return json(results.assets.filter((a) => a.event_id === idParam('event_id')));
+    if (url.pathname === '/rest/v1/tasks') {
+      if (req.method() === 'POST') {
+        const t = { id: `t${results.tasks.length}`, status: 'todo', ...req.postDataJSON() };
+        results.tasks.push(t);
+        return json(one ? t : [t], 201);
+      }
+      if (req.method() === 'PATCH') {
+        Object.assign(results.tasks.find((t) => t.id === idParam('id')) ?? {}, req.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
+      return json(results.tasks.filter((t) => t.event_id === idParam('event_id')));
+    }
     return json({ message: `unmocked ${url.pathname}` }, 404);
   });
 
@@ -169,6 +216,7 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   await page.getByRole('radio', { name: 'New Zealand' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: /^Solo therapist/ }).click();
+  await page.getByRole('radio', { name: 'No', exact: true }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: /^I work alone/ }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -259,6 +307,34 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   check(`${v}: brand settings save the font style and tax`, results.brand?.font_style === 'modern' && results.brand?.tax_rate === 15, JSON.stringify(results.brand));
   const headingFont = await page.getByRole('heading', { name: 'Brand settings' }).evaluate((el) => getComputedStyle(el).fontFamily);
   check(`${v}: headings switch to Poppins Bold`, headingFont.includes('Poppins_700Bold'), headingFont);
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
+
+  // Events & Community: plan a quarter, get the kit, approve and assign a piece.
+  await page.getByRole('link', { name: 'Plan your events' }).filter({ visible: true }).click();
+  await page.getByText('Quarter 1, summer').filter({ visible: true }).waitFor();
+  check(`${v}: planner suggests a southern-hemisphere solo event for Q1`, await page.getByText(/^Suggested: Local Business Collaboration/).filter({ visible: true }).first().isVisible());
+  await axe(page, `${v} events planner`);
+  await page.getByRole('button', { name: 'Plan quarter 1 event' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Create event and campaign' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Local Business Collaboration' }).filter({ visible: true }).waitFor();
+  check(`${v}: creating an event writes all 19 kit pieces`, results.assets.length === 19, String(results.assets.length));
+  check(`${v}: kit links are tracked`, results.assets.some((a) => /utm_campaign=/.test(a.content)) || results.assets.every((a) => !/https?:/.test(a.content)));
+  check(`${v}: kit is grouped before, on and after the day`, await page.getByRole('heading', { name: 'On the day' }).filter({ visible: true }).isVisible());
+  await page.getByRole('button', { name: 'Approve Event announcement' }).filter({ visible: true }).click();
+  await page.getByText('Approved and ready to share.').filter({ visible: true }).waitFor();
+  check(`${v}: owner approves a kit piece`, results.assets.find((a) => a.kind === 'announcement')?.status === 'approved');
+  await page.getByRole('button', { name: 'Assign SMS invitation' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Add task' }).filter({ visible: true }).click();
+  await page.getByRole('checkbox', { name: 'SMS invitation for Local Business Collaboration' }).filter({ visible: true }).waitFor();
+  check(`${v}: assigning creates a team task with the copy`, results.tasks[0]?.assignee === 'front_of_house' && Boolean(results.tasks[0]?.copy_text), JSON.stringify(results.tasks[0]?.assignee));
+  await page.getByRole('checkbox', { name: 'SMS invitation for Local Business Collaboration' }).filter({ visible: true }).click();
+  await page.waitForTimeout(300);
+  check(`${v}: a team task ticks off`, results.tasks[0]?.status === 'done');
+  check(`${v}: AI rewrite is hidden when the AI writer is not set up`, (await page.getByRole('button', { name: /^Rewrite with AI/ }).count()) === 0);
+  await axe(page, `${v} event campaign`);
+  if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/event-campaign-phone.png', fullPage: true });
+  await page.getByRole('link', { name: 'Back to events' }).filter({ visible: true }).click();
   await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
   await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
 

@@ -1,10 +1,11 @@
-import { currencyFor, emptyDraft, type OnboardingDraft, searchCountries, toPayload, validateStep } from './onboarding';
+import { completeOnboarding, currencyFor, emptyDraft, type OnboardingDraft, searchCountries, toPayload, validateStep } from './onboarding';
 
 const complete: OnboardingDraft = {
   businessName: '  Glow Studio ',
   country: 'AU',
   currency: 'AUD',
   businessType: 'clinic',
+  offersInjectables: false,
   workspaceMode: 'solo',
   services: [
     { name: 'Hydrafacial', price: '$189' },
@@ -19,7 +20,7 @@ describe('onboarding steps', () => {
   test('a new draft fails every required step', () => {
     const d = emptyDraft();
     expect(validateStep(0, d)).toMatchObject({ businessName: expect.any(String), country: expect.any(String) });
-    expect(validateStep(1, d)).toHaveProperty('businessType');
+    expect(validateStep(1, d)).toMatchObject({ businessType: expect.any(String), offersInjectables: expect.any(String) });
     expect(validateStep(2, d)).toHaveProperty('workspaceMode');
     expect(validateStep(3, d)).toHaveProperty('services');
     expect(Object.keys(validateStep(4, d))).toEqual(['voice.0', 'voice.1', 'voice.2']);
@@ -73,5 +74,35 @@ describe('countries', () => {
     expect(currencyFor('GB')).toBe('GBP');
     expect(currencyFor('FR')).toBe('EUR');
     expect(currencyFor('BT')).toBe('USD');
+  });
+});
+
+describe('injectable treatments question', () => {
+  function fakeClient() {
+    const updates: unknown[] = [];
+    const client = {
+      rpc: jest.fn(async () => ({ data: 'biz-1', error: null })),
+      from: jest.fn(() => ({
+        update: (patch: unknown) => ({
+          eq: (_col: string, id: string) => {
+            updates.push({ patch, id });
+            return Promise.resolve({ error: null });
+          },
+        }),
+      })),
+    };
+    return { client, updates };
+  }
+
+  test('a yes is saved on the new business profile', async () => {
+    const { client, updates } = fakeClient();
+    await expect(completeOnboarding(client as never, { ...complete, offersInjectables: true })).resolves.toBe('biz-1');
+    expect(updates).toEqual([{ patch: { offers_injectables: true }, id: 'biz-1' }]);
+  });
+
+  test('a no leaves the safe default alone', async () => {
+    const { client, updates } = fakeClient();
+    await completeOnboarding(client as never, complete);
+    expect(updates).toEqual([]);
   });
 });

@@ -40,6 +40,14 @@ export default function Home() {
         </Link>
       </Card>
 
+      <Card>
+        <AppText variant="sectionHeading" tone="brand">Events & Community</AppText>
+        <AppText>Plan one event each quarter. We write the whole campaign, from the first announcement to the thank-you message.</AppText>
+        <Link href="/events" asChild>
+          <Button variant="secondary" label="Plan your events" />
+        </Link>
+      </Card>
+
       {state === 'loading' ? <Loading label="Loading your profile" /> : null}
       {state === 'error' ? (
         <View style={{ gap: space.md }}>

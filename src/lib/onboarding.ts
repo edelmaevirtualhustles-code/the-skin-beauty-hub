@@ -67,6 +67,7 @@ export type OnboardingDraft = {
   country: string | null;
   currency: string;
   businessType: BusinessType | null;
+  offersInjectables: boolean | null;
   workspaceMode: WorkspaceMode | null;
   services: ServiceDraft[];
   bookingLink: string;
@@ -79,6 +80,7 @@ export const emptyDraft = (): OnboardingDraft => ({
   country: null,
   currency: 'USD',
   businessType: null,
+  offersInjectables: null,
   workspaceMode: null,
   services: [{ name: '', price: '' }],
   bookingLink: '',
@@ -112,6 +114,7 @@ export function validateStep(step: number, d: OnboardingDraft): StepErrors {
     }
     case 1:
       if (!d.businessType) e.businessType = 'Choose the option closest to your business.';
+      if (d.offersInjectables === null) e.offersInjectables = 'Choose yes or no.';
       break;
     case 2:
       if (!d.workspaceMode) e.workspaceMode = 'Choose how you work. You can change this later in Settings.';
@@ -179,7 +182,15 @@ export function toPayload(d: OnboardingDraft): OnboardingPayload {
 export async function completeOnboarding(client: SupabaseClient, d: OnboardingDraft): Promise<string> {
   const { data, error } = await client.rpc('complete_onboarding', toPayload(d));
   if (error) throw error;
-  return data as string;
+  const businessId = data as string;
+  if (d.offersInjectables) {
+    // Best effort: the business already exists, and the owner can change this in Brand settings.
+    await client.from('business_profile').update({ offers_injectables: true }).eq('business_id', businessId).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+  return businessId;
 }
 
 export type BusinessSummary = {
@@ -229,13 +240,15 @@ export type BusinessProfile = {
   tax_rate: number;
   /** Missing before the weekly email migration runs; treat as on. */
   weekly_email?: boolean;
+  /** Missing before the events migration runs; treat as no. */
+  offers_injectables?: boolean;
 };
 
 export async function fetchProfile(client: SupabaseClient, businessId: string): Promise<BusinessProfile | null> {
   const { data, error } = await client
     .from('business_profile')
     .select(
-      'business_id, currency, services, booking_link, brand_voice, sample_post, font_style, logo_path, address, business_number, tax_name, tax_rate, weekly_email',
+      'business_id, currency, services, booking_link, brand_voice, sample_post, font_style, logo_path, address, business_number, tax_name, tax_rate, weekly_email, offers_injectables',
     )
     .eq('business_id', businessId)
     .maybeSingle();

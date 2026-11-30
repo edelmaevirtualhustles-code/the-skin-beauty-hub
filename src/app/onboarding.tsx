@@ -139,6 +139,18 @@ export default function Onboarding() {
           error={errors.businessType}
         />
       ) : null}
+      {step === 1 ? (
+        <ChoiceList
+          label="Do you offer injectable treatments?"
+          options={[
+            { value: 'no', label: 'No' },
+            { value: 'yes', label: 'Yes', description: 'Your campaigns will never promote injectables. We focus them on consultations, skin education and other treatments.' },
+          ]}
+          value={draft.offersInjectables === null ? null : draft.offersInjectables ? 'yes' : 'no'}
+          onChange={(v) => update({ offersInjectables: v === 'yes' })}
+          error={errors.offersInjectables}
+        />
+      ) : null}
 
       {step === 2 ? (
         <ChoiceList

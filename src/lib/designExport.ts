@@ -10,3 +10,7 @@ export async function downloadPng(_design: Design, _fileName: string): Promise<v
 export function downloadSvg(_svg: string, _fileName: string): void {
   throw new Error('Downloads are available in the web app.');
 }
+
+export function downloadText(_text: string, _fileName: string): void {
+  throw new Error('Downloads are available in the web app.');
+}

@@ -339,7 +339,8 @@ describe('bookings from campaigns and weekly actions', () => {
 });
 
 describe('weekly email', () => {
-  const NEXT_MONDAY = '2026-12-07';
+  // Far enough ahead that check-ins dated today never fall in the week before it.
+  const NEXT_MONDAY = '2027-03-01';
   const asService = async (fn) => {
     await db.exec('begin');
     try {
@@ -360,7 +361,7 @@ describe('weekly email', () => {
 
   test('the service role gets each owner once, with last week’s bookings and this week’s actions', async () => {
     const alice = (await db.query(`select id from public.businesses where name = 'Glow Studio'`)).rows[0].id;
-    await db.query(`insert into public.booking_checkins (business_id, campaign, checkin_date, bookings) values ($1, 'December glow', '2026-12-03', 2)`, [alice]);
+    await db.query(`insert into public.booking_checkins (business_id, campaign, checkin_date, bookings) values ($1, 'December glow', '2027-02-25', 2)`, [alice]);
     const { rows } = await asService(() => db.query('select * from public.weekly_nudge_recipients($1)', [NEXT_MONDAY]));
     const mine = rows.find((r) => r.business_id === alice);
     assert.equal(mine.owner_email, 'alice@example.com');
@@ -377,5 +378,116 @@ describe('weekly email', () => {
     await as(BOB, () => db.query('update public.business_profile set weekly_email = false where business_id = $1', [bob]), { keep: true });
     const { rows } = await asService(() => db.query('select business_id from public.weekly_nudge_recipients($1)', ['2026-12-14']));
     assert.ok(!rows.some((r) => r.business_id === bob));
+  });
+});
+
+describe('events and campaign kits', () => {
+  const CARA = '33333333-3333-4333-8333-333333333333'; // front of house at Glow Studio
+  const bizOf = async (name) => (await db.query('select id from public.businesses where name = $1', [name])).rows[0].id;
+  const newEvent = (biz, name = 'Summer skin evening') =>
+    db.query(
+      `insert into public.events (business_id, category, name, event_date) values ($1, 'seasonal', $2, '2027-01-20') returning id`,
+      [biz, name],
+    );
+
+  test('everyone signed in reads the 12 shared templates; anon cannot', async () => {
+    const { rows } = await as(BOB, () => db.query('select category from public.event_templates where business_id is null'));
+    assert.equal(rows.length, 12);
+    await assert.rejects(as(null, () => db.query('select 1 from public.event_templates')), /permission denied/);
+  });
+
+  test('owners plan events; front of house can read but not plan; other businesses see nothing', async () => {
+    const alice = await bizOf('Glow Studio');
+    const { rows } = await as(ALICE, () => newEvent(alice), { keep: true });
+    assert.ok(rows[0].id);
+    const seen = await as(CARA, () => db.query('select name from public.events where business_id = $1', [alice]));
+    assert.deepEqual(seen.rows.map((r) => r.name), ['Summer skin evening']);
+    await assert.rejects(as(CARA, () => newEvent(alice, 'Mine')), /row-level security/);
+    const bob = await as(BOB, () => db.query('select 1 from public.events where business_id = $1', [alice]));
+    assert.equal(bob.rows.length, 0);
+    await assert.rejects(as(BOB, () => newEvent(alice, 'Sneaky')), /row-level security/);
+    await assert.rejects(as(ALICE, () => db.query(`update public.events set business_id = gen_random_uuid() where id = $1`, [rows[0].id])), /permission denied/);
+  });
+
+  test('kit assets save through the function, edits clear approval, and only owners approve', async () => {
+    const alice = await bizOf('Glow Studio');
+    const event = (await db.query(`select id from public.events where name = 'Summer skin evening'`)).rows[0].id;
+    const saved = await as(
+      ALICE,
+      () => db.query(`select * from public.save_event_assets($1, $2::jsonb)`, [
+        event,
+        JSON.stringify([{ kind: 'announcement', content: 'Join us', needs_review: true }, { kind: 'run_sheet', content: '6pm doors' }]),
+      ]),
+      { keep: true },
+    );
+    assert.deepEqual(saved.rows.map((r) => r.status).sort(), ['draft', 'needs_review']);
+    const ann = saved.rows.find((r) => r.kind === 'announcement').id;
+    await assert.rejects(as(CARA, () => db.query('select public.approve_event_asset($1)', [ann])), /Only the owner/);
+    await assert.rejects(
+      as(CARA, () => db.query(`select * from public.save_event_assets($1, '[{"kind":"announcement","content":"x"}]'::jsonb)`, [event])),
+      /Only the owner or a marketing integrator/,
+    );
+    await as(ALICE, () => db.query('select public.approve_event_asset($1)', [ann]), { keep: true });
+    // Saving the same words keeps the approval; new words clear it.
+    const same = await as(ALICE, () => db.query(`select status from public.save_event_assets($1, '[{"kind":"announcement","content":"Join us"}]'::jsonb)`, [event]), { keep: true });
+    assert.equal(same.rows[0].status, 'approved');
+    const changed = await as(ALICE, () => db.query(`select status, approved_at from public.save_event_assets($1, '[{"kind":"announcement","content":"Join us tonight"}]'::jsonb)`, [event]), { keep: true });
+    assert.equal(changed.rows[0].status, 'draft');
+    assert.equal(changed.rows[0].approved_at, null);
+    await assert.rejects(
+      as(ALICE, () => db.query(`select * from public.save_event_assets($1, '[{"kind":"made_up","content":"x"}]'::jsonb)`, [event])),
+      /check constraint/,
+    );
+    await assert.rejects(as(ALICE, () => db.query(`insert into public.event_assets (event_id, business_id, kind, content) values ($1, $2, 'thank_you', 'x')`, [event, alice])), /permission denied/);
+    const bobSees = await as(BOB, () => db.query('select 1 from public.event_assets where event_id = $1', [event]));
+    assert.equal(bobSees.rows.length, 0);
+  });
+
+  test('duplicating copies the kit without approvals', async () => {
+    const event = (await db.query(`select id from public.events where name = 'Summer skin evening'`)).rows[0].id;
+    await as(ALICE, () => db.query(`select public.approve_event_asset(id) from public.event_assets where event_id = $1 and kind = 'announcement'`, [event]), { keep: true });
+    const copy = await as(ALICE, () => db.query(`select id, name, event_date from public.duplicate_event($1, '2027-04-15')`, [event]), { keep: true });
+    assert.equal(copy.rows[0].name, 'Summer skin evening (copy)');
+    const assets = await db.query('select status from public.event_assets where event_id = $1', [copy.rows[0].id]);
+    assert.equal(assets.rows.length, 2);
+    assert.ok(assets.rows.every((r) => r.status !== 'approved'));
+    await assert.rejects(as(BOB, () => db.query(`select public.duplicate_event($1, '2027-04-15')`, [event])), /Only the owner/);
+  });
+
+  test('owners assign tasks, any member ticks them off, other businesses cannot see them', async () => {
+    const alice = await bizOf('Glow Studio');
+    const event = (await db.query(`select id from public.events where name = 'Summer skin evening'`)).rows[0].id;
+    const t = await as(
+      ALICE,
+      () => db.query(
+        `insert into public.tasks (business_id, event_id, title, copy_text, assignee, due_date) values ($1, $2, 'Post the announcement', 'Join us', 'front_of_house', '2027-01-10') returning id`,
+        [alice, event],
+      ),
+      { keep: true },
+    );
+    const done = await as(CARA, () => db.query(`update public.tasks set status = 'done', done_at = now() where id = $1 returning status`, [t.rows[0].id]), { keep: true });
+    assert.equal(done.rows[0].status, 'done');
+    await assert.rejects(as(CARA, () => db.query(`update public.tasks set title = 'x' where id = $1`, [t.rows[0].id])), /permission denied/);
+    await assert.rejects(as(CARA, () => db.query(`insert into public.tasks (business_id, title) values ($1, 'x')`, [alice])), /row-level security/);
+    const bob = await as(BOB, () => db.query('select 1 from public.tasks where business_id = $1', [alice]));
+    assert.equal(bob.rows.length, 0);
+  });
+
+  test('AI writing is capped at 40 a day per business and closed to other roles', async () => {
+    const alice = await bizOf('Glow Studio');
+    const first = await as(ALICE, () => db.query('select public.claim_ai_generation($1) as left', [alice]), { keep: true });
+    assert.equal(first.rows[0].left, 39);
+    await db.query(`insert into public.ai_generations (business_id, user_id) select $1, $2 from generate_series(1, 39)`, [alice, ALICE]);
+    const capped = await as(ALICE, () => db.query('select public.claim_ai_generation($1) as left', [alice]), { keep: true });
+    assert.equal(capped.rows[0].left, -1);
+    await assert.rejects(as(CARA, () => db.query('select public.claim_ai_generation($1)', [alice])), /Only the owner or a marketing integrator/);
+    await assert.rejects(as(BOB, () => db.query('select public.claim_ai_generation($1)', [alice])), /Only the owner or a marketing integrator/);
+    await assert.rejects(as(ALICE, () => db.query('select * from public.ai_generations')), /permission denied/);
+  });
+
+  test('owners can turn on the injectables safeguard flag', async () => {
+    const alice = await bizOf('Glow Studio');
+    const r = await as(ALICE, () => db.query('update public.business_profile set offers_injectables = true where business_id = $1 returning offers_injectables', [alice]));
+    assert.equal(r.rows[0].offers_injectables, true);
   });
 });

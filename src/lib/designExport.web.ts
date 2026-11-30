@@ -40,3 +40,8 @@ export async function downloadPng(design: Design, fileName: string): Promise<voi
 export function downloadSvg(svg: string, fileName: string): void {
   save(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, fileName);
 }
+
+/** Downloads plain text (for example a campaign kit) as a .txt file. */
+export function downloadText(text: string, fileName: string): void {
+  save(`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`, fileName);
+}

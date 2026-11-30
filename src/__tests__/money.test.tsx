@@ -158,7 +158,7 @@ describe('Brand settings', () => {
     expect(await screen.findByText('Your brand settings are saved.')).toBeOnTheScreen();
     expect(mockUpdates).toContainEqual({
       table: 'business_profile',
-      patch: { font_style: 'modern', tax_name: 'GST', tax_rate: 15, address: '1 Rose St', business_number: 'ABN 1', weekly_email: true },
+      patch: { font_style: 'modern', tax_name: 'GST', tax_rate: 15, address: '1 Rose St', business_number: 'ABN 1', weekly_email: true, offers_injectables: false },
     });
     expect(mockRefresh).toHaveBeenCalled();
   });

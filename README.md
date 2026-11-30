@@ -38,6 +38,23 @@ Supabase provides sign in and the database; the web app is hosted on Netlify.
   message for a lapsed client with a tracked booking link. Sent with Resend
   from admin@virtualhustles.com, never twice in one week, and owners can
   switch it off in Brand settings.
+- **Events & Community, phase 1** (`/events`, from Home): a quarterly
+  planner that suggests one event per quarter for the business's country
+  (seasons follow the hemisphere) and type, from 12 templates. Creating an
+  event writes a 19-piece campaign kit (announcement to feedback form) with
+  tracked booking links, grouped before, on and after the day. Every piece
+  can be copied, edited, rewritten from the event details, approved by the
+  owner (blocked while it mentions injectables, guarantees or other risky
+  claims), and assigned to a team role as a task anyone can tick off. Copy all
+  and export as text. Duplicate an event to a new date, mark it completed,
+  archive and restore. Onboarding asks whether the business offers injectable
+  treatments (changeable in Brand settings); campaigns never promote them.
+- **AI rewrites** (`netlify/functions/ai-generate.mts`): owners and
+  marketing integrators can ask Claude to rewrite one kit piece in the
+  business's voice, up to 40 a day per business. The safeguards are in the
+  instructions and checked again on the result, and the rewrite is a draft
+  that a person reads and saves. The button only appears once
+  `ANTHROPIC_API_KEY` is set in Netlify.
 - **Invoices and purchases** (`/invoices`, under More on Home): invoices for services and
   products with the business logo, an accent colour and font style, discounts,
   tax-inclusive totals, automatic numbering (INV-0001), payment recording with
@@ -91,6 +108,11 @@ CI runs all of these on every pull request.
    Without them the function logs which variable is missing and sends nothing.
    You can run it once by hand from Netlify → Functions → weekly-nudge.
 
+5. For AI rewrites in the campaign kit, add `ANTHROPIC_API_KEY` in Netlify,
+   marked as secret (from console.anthropic.com → API Keys). The function
+   uses the Supabase URL and anon key you already set. For the iOS and
+   Android apps, also set `EXPO_PUBLIC_APP_URL` to your site address.
+
 If the two variables are missing, the deployed site shows a "Setup needed"
 page instead of a broken sign in.
 
@@ -107,7 +129,7 @@ src/components/ui/  design system components
 src/theme/          tokens (theme.ts) and contrast checks
 src/lib/            Supabase client, auth state, validation, onboarding data
 supabase/           SQL migrations and RLS tests
-netlify/            scheduled functions (the Monday email) and their helpers
+netlify/            functions (the Monday email, AI rewrites) and their helpers
 netlify.toml        build, redirects and security headers
 docs/               setup and design system guides
 ```

@@ -128,6 +128,7 @@ describe('Onboarding', () => {
     // Step 2
     expect(screen.getByText('Business type')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: /^Salon/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'No' }));
     await cont();
     // Step 3
     await fireEvent.press(screen.getByRole('radio', { name: /^I work with a team/ }));

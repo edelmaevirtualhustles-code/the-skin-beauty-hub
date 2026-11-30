@@ -54,6 +54,8 @@ function RootStack() {
         <Stack.Screen name="invoices/[id]/index" options={{ title: 'Invoice · The Skin & Beauty Hub' }} />
         <Stack.Screen name="invoices/[id]/edit" options={{ title: 'Edit invoice · The Skin & Beauty Hub' }} />
         <Stack.Screen name="purchases/new" options={{ title: 'Record a purchase · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="events/index" options={{ title: 'Events & Community · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="events/[id]" options={{ title: 'Event campaign · The Skin & Beauty Hub' }} />
       </Stack.Protected>
       <Stack.Screen name="reset-password" options={{ title: 'Choose a new password · The Skin & Beauty Hub' }} />
       <Stack.Screen name="auth/callback" options={{ title: 'Signing you in · The Skin & Beauty Hub' }} />
