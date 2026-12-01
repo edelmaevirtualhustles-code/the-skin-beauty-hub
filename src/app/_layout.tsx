@@ -5,30 +5,45 @@ import { Poppins_500Medium } from '@expo-google-fonts/poppins/500Medium';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins/600SemiBold';
 import { Poppins_700Bold } from '@expo-google-fonts/poppins/700Bold';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadError } from '@/components/LoadError';
 import { Loading } from '@/components/Loading';
 import { SetupNeeded } from '@/components/SetupNeeded';
+import { ShellContext } from '@/components/shell/ShellContext';
+import { Sidebar } from '@/components/shell/Sidebar';
+import { TabBar } from '@/components/shell/TabBar';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { showsShell } from '@/lib/nav';
 import { configError, supabase } from '@/lib/supabase';
 import { FontStyleProvider } from '@/theme/FontStyle';
-import { colors } from '@/theme/theme';
+import { colors, layout } from '@/theme/theme';
 import { installWebGlobalStyles } from '@/theme/webGlobalStyles';
 
 installWebGlobalStyles();
 
 function RootStack() {
   const { session, loading, activeBusiness, businessesError, refreshBusinesses, signOut } = useAuth();
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
   if (loading) return <Loading />;
   if (session && businessesError && !activeBusiness) {
     return <LoadError message={businessesError} onRetry={refreshBusinesses} onSignOut={signOut} />;
   }
   const signedIn = Boolean(session);
   const onboarded = Boolean(activeBusiness);
+  // App shell from the prototype: burgundy sidebar on desktop, bottom tabs on phones.
+  const shell = signedIn && onboarded && showsShell(pathname);
+  const desktop = width >= layout.desktopBreakpoint;
+  const tabBar = shell && !desktop;
   return (
     <FontStyleProvider value={activeBusiness?.font_style ?? 'elegant'}>
+    <ShellContext.Provider value={{ tabBar }}>
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+    {shell && desktop ? <Sidebar /> : null}
+    <View style={{ flex: 1, minWidth: 0 }}>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -46,6 +61,8 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && onboarded}>
         <Stack.Screen name="home" options={{ title: 'Home · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="create" options={{ title: 'Create · The Skin & Beauty Hub' }} />
+        <Stack.Screen name="more" options={{ title: 'More · The Skin & Beauty Hub' }} />
         <Stack.Screen name="designs" options={{ title: 'Branded designs · The Skin & Beauty Hub' }} />
         <Stack.Screen name="plan" options={{ title: 'Your plan · The Skin & Beauty Hub' }} />
         <Stack.Screen name="settings" options={{ title: 'Brand settings · The Skin & Beauty Hub' }} />
@@ -64,6 +81,10 @@ function RootStack() {
       <Stack.Screen name="auth/callback" options={{ title: 'Signing you in · The Skin & Beauty Hub' }} />
       <Stack.Screen name="design-system" options={{ title: 'Design system · The Skin & Beauty Hub' }} />
     </Stack>
+    {tabBar ? <TabBar /> : null}
+    </View>
+    </View>
+    </ShellContext.Provider>
     </FontStyleProvider>
   );
 }

@@ -80,8 +80,18 @@ Supabase provides sign in and the database; the web app is hosted on Netlify.
   method, mark unpaid, edit, duplicate and share as text. Owners also record
   purchases (stock, equipment and other costs) and mark them paid.
 
-Not built yet: invoice PDF download and emailing invoices from the app, the service worker and install prompt, the sidebar and bottom
-navigation, and phases 3 onward. Nothing in the app pretends to do these.
+- **App shell**: as in the prototype, a Deep Burgundy sidebar from 1024px
+  wide (grouped Home, Plan and Create, with Invoices, Settings and Your Plan
+  and Help pinned at the bottom) and five bottom tabs on phones (Home, Plan,
+  Create, Money, More), with `/create` and `/more` pages. Only built pages are
+  listed; modules join `src/lib/nav.ts` as they ship.
+- **Install on a phone (PWA)**: `public/manifest.webmanifest`, branded icons
+  in `public/icons/` and a `public/index.html` template with the iPhone tags.
+  iPhone: Safari, Share, Add to Home Screen. Android: Chrome, menu, Install app.
+
+Not built yet: invoice PDF download and emailing invoices from the app, a
+service worker (offline use), and phases 3 onward. Nothing in the app
+pretends to do these.
 
 ## Run it locally
 

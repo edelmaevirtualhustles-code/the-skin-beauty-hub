@@ -9,7 +9,7 @@ const toml = readFileSync('netlify.toml', 'utf8');
 const csp = /Content-Security-Policy = "([^"]+)"/.exec(toml)?.[1];
 if (!csp) throw new Error('CSP not found in netlify.toml');
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 export function serve(port = 4173) {
   const server = createServer((req, res) => {

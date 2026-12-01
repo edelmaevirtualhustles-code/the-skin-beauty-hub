@@ -285,6 +285,35 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   await axe(page, `${v} home with bookings`);
   if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/home-bookings-phone.png', fullPage: true });
 
+  // App shell from the prototype: burgundy sidebar on desktop, five bottom tabs on phones.
+  const mainNav = page.getByRole('navigation', { name: 'Main' });
+  const navLink = (name) => mainNav.getByRole('link', { name, exact: true });
+  check(`${v}: main navigation is shown`, await mainNav.isVisible());
+  if (v === 'desktop') {
+    check(`desktop: sidebar is Deep Burgundy`, (await mainNav.evaluate((el) => getComputedStyle(el).backgroundColor)) === 'rgb(64, 9, 25)');
+    check(`desktop: Overview is the current page`, (await navLink('Overview').getAttribute('aria-current')) === 'page');
+    await navLink('Carousel Editor').click();
+    await page.getByRole('heading', { name: 'Carousels', exact: true }).filter({ visible: true }).waitFor();
+    check(`desktop: sidebar opens the Carousel Editor`, page.url().endsWith('/carousels'), page.url());
+    check(`desktop: Carousel Editor is highlighted`, (await navLink('Carousel Editor').getAttribute('aria-current')) === 'page');
+    await page.screenshot({ path: 'e2e/screenshots/shell-desktop.png' });
+    await navLink('Overview').click();
+  } else {
+    check(`phone: five bottom tabs`, (await mainNav.getByRole('link').count()) === 5);
+    check(`phone: Home tab is current`, (await navLink('Home').getAttribute('aria-current')) === 'page');
+    await navLink('Create').click();
+    await page.getByRole('heading', { name: 'Make something to post' }).filter({ visible: true }).waitFor();
+    check(`phone: Create tab lists the content tools`, await page.getByRole('link', { name: /^Carousel Editor/ }).filter({ visible: true }).isVisible());
+    await page.screenshot({ path: 'e2e/screenshots/create-phone.png' });
+    await navLink('More').click();
+    await page.getByRole('heading', { name: 'Everything else' }).filter({ visible: true }).waitFor();
+    check(`phone: More tab is current`, (await navLink('More').getAttribute('aria-current')) === 'page');
+    await axe(page, 'phone more');
+    await page.screenshot({ path: 'e2e/screenshots/more-phone.png', fullPage: true });
+    await navLink('Home').click();
+  }
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
+
   // Branded designs.
   await page.getByRole('link', { name: 'Create branded designs' }).click();
   await page.getByRole('heading', { name: 'Branded post designs' }).waitFor();
@@ -422,7 +451,7 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
   await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).click();
   await page.getByRole('heading', { name: 'Welcome back' }).waitFor();
   check(`${v}: sign out returns to sign in`, true);
 
@@ -430,6 +459,10 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   await page.getByRole('heading', { name: 'Colour' }).waitFor();
   await axe(page, `${v} design system`);
   if (v === 'desktop') await page.screenshot({ path: 'e2e/screenshots/design-system-desktop.png', fullPage: true });
+
+  const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
+  check(`${v}: installable app manifest`, manifest.short_name === 'Beauty Hub' && manifest.display === 'standalone' && manifest.icons.some((i) => i.sizes === '512x512'));
+  check(`${v}: iPhone home screen icon is linked`, (await page.locator('link[rel="apple-touch-icon"]').count()) === 1);
 
   const cspErrors = consoleErrors.filter((e) => /Content Security Policy|Refused to/i.test(e));
   check(`${v}: no CSP violations`, cspErrors.length === 0, cspErrors.join(' | '));
