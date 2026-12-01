@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useShell } from '@/components/shell/ShellContext';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { colors, layout, space } from '@/theme/theme';
 
@@ -15,11 +16,12 @@ export type ScreenProps = {
 /** Page container: white background, safe areas, responsive gutters, no horizontal scroll. */
 export function Screen({ children, width = 'form', title }: ScreenProps) {
   usePageTitle(title);
+  const { tabBar } = useShell();
   const { width: windowWidth } = useWindowDimensions();
   const gutter = windowWidth >= layout.desktopBreakpoint ? layout.gutterDesktop : layout.gutterMobile;
   const maxWidth = width === 'form' ? layout.maxFormWidth : 960;
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={tabBar ? ['top', 'left', 'right'] : undefined}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingHorizontal: gutter }]}
