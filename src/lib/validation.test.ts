@@ -38,6 +38,10 @@ describe('validation', () => {
   test('auth errors become plain language', () => {
     expect(friendlyAuthError({ code: 'invalid_credentials' })).toMatch(/do not match/);
     expect(friendlyAuthError({ message: 'Email not confirmed' })).toMatch(/confirm your email/);
+    expect(friendlyAuthError({ message: 'Invalid API key', status: 401 })).toMatch(/could not connect to the sign-in service/);
+    expect(friendlyAuthError({ message: 'Error sending confirmation email', status: 500 })).toMatch(/could not send the email/);
+    expect(friendlyAuthError({ code: 'signup_disabled' })).toMatch(/sign ups are switched off/);
+    expect(friendlyAuthError({ code: 'email_address_invalid' })).toMatch(/email address was not accepted/);
     expect(friendlyAuthError({ code: 'user_already_exists' })).toMatch(/already uses this email/);
     expect(friendlyAuthError({ status: 429 })).toMatch(/Too many attempts/);
     expect(friendlyAuthError({ message: 'Failed to fetch' })).toMatch(/connection/);

@@ -68,6 +68,14 @@ export function friendlyAuthError(error: { message?: string; code?: string; stat
   if (code === 'same_password') return 'Choose a password you have not used for this account before.';
   if (msg.includes('network') || msg.includes('failed to fetch'))
     return 'We could not reach the server. Check your connection and try again.';
+  if (msg.includes('invalid api key') || code === 'no_authorization' || error.status === 401)
+    return 'The app could not connect to the sign-in service. Please contact support so we can fix the app settings.';
+  if (msg.includes('sending confirmation email') || msg.includes('sending magic link') || msg.includes('sending recovery email'))
+    return 'We could not send the email just now. Please wait a few minutes and try again.';
+  if (code === 'signup_disabled' || msg.includes('signups not allowed'))
+    return 'New sign ups are switched off right now. Please contact support.';
+  if (code === 'email_address_invalid' || (msg.includes('email address') && msg.includes('invalid')))
+    return 'That email address was not accepted. Check it, or try another email.';
   if (code === 'flow_state_not_found' || code === 'flow_state_expired' || msg.includes('code verifier'))
     return 'This link has expired or was opened in a different browser. Request a new one from the same browser.';
   return 'Something went wrong. Please try again.';
