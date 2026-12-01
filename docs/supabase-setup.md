@@ -21,7 +21,11 @@ Pick one:
   then `20261130100000_events_phase1.sql` (Events & Community: the
   "offers injectable treatments" answer, the 12 shared event templates,
   events, campaign kit pieces with review and approval, shared team tasks,
-  and the daily cap on AI rewrites).
+  and the daily cap on AI rewrites), then
+  `20261201100000_carousels_instagram_tools.sql` (the carousel editor and the
+  Instagram writing tools: the Instagram handle and voice profile on the
+  business profile, carousels and their slides with owner approval, the
+  private `carousel-images` photo bucket, and saved Instagram drafts).
 - **Supabase CLI:** `npx supabase login`, then
   `npx supabase link --project-ref fpgynwkovhhrjokclhja`, then `npx supabase db push`.
 

@@ -491,3 +491,84 @@ describe('events and campaign kits', () => {
     assert.equal(r.rows[0].offers_injectables, true);
   });
 });
+
+describe('carousels and Instagram tools', () => {
+  const CARA = '33333333-3333-4333-8333-333333333333'; // front of house at Glow Studio
+  const DEV = '44444444-4444-4444-8444-444444444444'; // marketing integrator at Glow Studio
+  const bizOf = async (name) => (await db.query('select id from public.businesses where name = $1', [name])).rows[0].id;
+  const slides = (n = 3, extra = {}) =>
+    JSON.stringify(
+      Array.from({ length: n }, (_, i) => ({ kind: i === 0 ? 'cover' : 'step', background: i === 0 ? 'brand' : 'blush', headline: `Slide ${i + 1}`, body: 'Body', ...extra })),
+    );
+  const newCarousel = (biz, title = 'Winter skin') =>
+    db.query(`insert into public.carousels (business_id, title) values ($1, $2) returning id, status`, [biz, title]);
+
+  test('setup: an integrator joins Glow Studio', async () => {
+    const alice = await bizOf('Glow Studio');
+    await db.query(`insert into auth.users (id, email) values ($1, 'dev@example.com')`, [DEV]);
+    await db.query(`insert into public.members (business_id, user_id, role) values ($1, $2, 'integrator')`, [alice, DEV]);
+  });
+
+  test('owners and integrators make carousels; front of house reads; other businesses see nothing', async () => {
+    const alice = await bizOf('Glow Studio');
+    const { rows } = await as(DEV, () => newCarousel(alice), { keep: true });
+    assert.equal(rows[0].status, 'draft');
+    await as(DEV, () => db.query('select public.save_carousel($1, $2, $3, $4, $5::jsonb)', [rows[0].id, 'Winter skin', 'Caption', '#650D28', slides()]), { keep: true });
+    const seen = await as(CARA, () => db.query('select count(*)::int as n from public.carousel_slides where carousel_id = $1', [rows[0].id]));
+    assert.equal(seen.rows[0].n, 3);
+    await assert.rejects(as(CARA, () => newCarousel(alice, 'Mine')), /row-level security/);
+    await assert.rejects(as(CARA, () => db.query('select public.save_carousel($1, $2, $3, $4, $5::jsonb)', [rows[0].id, 'x', '', null, slides()])), /Only the owner or a marketing integrator/);
+    const bob = await as(BOB, () => db.query('select 1 from public.carousels where business_id = $1', [alice]));
+    assert.equal(bob.rows.length, 0);
+    await assert.rejects(as(BOB, () => newCarousel(alice, 'Sneaky')), /row-level security/);
+    await assert.rejects(as(ALICE, () => db.query(`update public.carousels set status = 'approved'`)), /permission denied/);
+    await assert.rejects(as(ALICE, () => db.query(`insert into public.carousels (business_id, title, status) values ($1, 'x', 'approved')`, [alice])), /permission denied/);
+    await assert.rejects(as(ALICE, () => db.query(`insert into public.carousel_slides (carousel_id, business_id, position, kind, background) values ($1, $2, 9, 'cta', 'brand')`, [rows[0].id, alice])), /permission denied/);
+  });
+
+  test('2 to 10 slides, photos only from the same business, and edits clear the owner approval', async () => {
+    const alice = await bizOf('Glow Studio');
+    const bob = await bizOf('Bob Beauty');
+    const id = (await db.query(`select id from public.carousels where title = 'Winter skin'`)).rows[0].id;
+    const save = (who, s, caption = 'Caption') => as(who, () => db.query('select status from public.save_carousel($1, $2, $3, $4, $5::jsonb)', [id, 'Winter skin', caption, '#650D28', s]), { keep: true });
+    await assert.rejects(save(ALICE, slides(1)), /2 to 10 slides/);
+    await assert.rejects(save(ALICE, slides(11)), /2 to 10 slides/);
+    await assert.rejects(save(ALICE, slides(3, { kind: 'poster' })), /check constraint/);
+    await assert.rejects(save(ALICE, slides(3, { image_path: `${bob}/x.jpg` })), /Photos must come from this business/);
+    await save(ALICE, slides(3, { image_path: `${alice}/glow.jpg` }));
+    await assert.rejects(as(DEV, () => db.query('select public.approve_carousel($1)', [id])), /Only the owner/);
+    await as(ALICE, () => db.query('select public.approve_carousel($1)', [id]), { keep: true });
+    const same = await save(DEV, slides(3, { image_path: `${alice}/glow.jpg` }));
+    assert.equal(same.rows[0].status, 'approved');
+    const changed = await save(DEV, slides(3, { image_path: `${alice}/glow.jpg` }), 'New caption');
+    assert.equal(changed.rows[0].status, 'draft');
+  });
+
+  test('carousel photos: owners and integrators upload to their own folder only', async () => {
+    const alice = await bizOf('Glow Studio');
+    await as(DEV, () => db.query(`insert into storage.objects (bucket_id, name) values ('carousel-images', $1)`, [`${alice}/a.jpg`]));
+    await assert.rejects(as(CARA, () => db.query(`insert into storage.objects (bucket_id, name) values ('carousel-images', $1)`, [`${alice}/b.jpg`])), /row-level security/);
+    await assert.rejects(as(BOB, () => db.query(`insert into storage.objects (bucket_id, name) values ('carousel-images', $1)`, [`${alice}/c.jpg`])), /row-level security/);
+  });
+
+  test('voice profile and handle save through the function; front of house cannot change them', async () => {
+    const alice = await bizOf('Glow Studio');
+    await as(DEV, () => db.query('select public.save_instagram_profile($1, $2, $3, $4)', [alice, '@glow.studio', 'Warm and plain', ['One', ' ', 'Two']]), { keep: true });
+    const p = await as(CARA, () => db.query('select instagram_handle, voice_guide, voice_samples from public.business_profile where business_id = $1', [alice]));
+    assert.deepEqual(p.rows[0], { instagram_handle: 'glow.studio', voice_guide: 'Warm and plain', voice_samples: ['One', 'Two'] });
+    await assert.rejects(as(CARA, () => db.query('select public.save_instagram_profile($1, $2, $3, $4)', [alice, 'x', '', []])), /Only the owner or a marketing integrator/);
+    await assert.rejects(as(ALICE, () => db.query('select public.save_instagram_profile($1, $2, $3, $4)', [alice, 'not a handle!', '', []])), /check constraint/);
+    await assert.rejects(as(ALICE, () => db.query(`update public.business_profile set voice_guide = 'x' where business_id = $1`, [alice])), /permission denied/);
+  });
+
+  test('saved Instagram drafts: members read, owners and integrators write', async () => {
+    const alice = await bizOf('Glow Studio');
+    await as(DEV, () => db.query(`insert into public.ig_drafts (business_id, kind, title, output) values ($1, 'reel', 'Winter reel', 'Script')`, [alice]), { keep: true });
+    const read = await as(CARA, () => db.query('select title from public.ig_drafts where business_id = $1', [alice]));
+    assert.deepEqual(read.rows.map((r) => r.title), ['Winter reel']);
+    await assert.rejects(as(CARA, () => db.query(`insert into public.ig_drafts (business_id, kind, title, output) values ($1, 'reel', 'x', 'y')`, [alice])), /row-level security/);
+    await assert.rejects(as(ALICE, () => db.query(`insert into public.ig_drafts (business_id, kind, title, output) values ($1, 'dm', 'x', 'y')`, [alice])), /check constraint/);
+    const bob = await as(BOB, () => db.query('select 1 from public.ig_drafts where business_id = $1', [alice]));
+    assert.equal(bob.rows.length, 0);
+  });
+});

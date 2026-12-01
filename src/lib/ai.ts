@@ -44,3 +44,27 @@ export async function rewriteAsset(
   if (!res.ok || typeof body.content !== 'string') throw new Error(body.error ?? 'AI writing is not available right now. Try again soon.');
   return { content: body.content, issues: body.issues ?? [], remaining: body.remaining ?? 0 };
 }
+
+export type AiTool = 'reel' | 'caption' | 'human' | 'plan' | 'profile' | 'reply' | 'review' | 'carousel';
+export type ToolResult = {
+  content: string;
+  issues: string[];
+  remaining: number;
+  /** Only for the carousel tool. */
+  slides?: { kind: string; label: string; headline: string; body: string; stat: string }[];
+  caption?: string;
+};
+
+/** Runs one Instagram writing tool (or the carousel writer) through the AI function. */
+export async function runTool(accessToken: string, input: { business_id: string; tool: AiTool; input: string }, fetchFn: typeof fetch = fetch): Promise<ToolResult> {
+  const url = apiUrl();
+  if (!url) throw new Error('AI writing is not available in this app yet.');
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(input),
+  });
+  const body = (await res.json().catch(() => ({}))) as Partial<ToolResult> & { error?: string };
+  if (!res.ok || typeof body.content !== 'string') throw new Error(body.error ?? 'AI writing is not available right now. Try again soon.');
+  return { content: body.content, issues: body.issues ?? [], remaining: body.remaining ?? 0, slides: body.slides, caption: body.caption };
+}

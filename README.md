@@ -55,6 +55,25 @@ Supabase provides sign in and the database; the web app is hosted on Netlify.
   instructions and checked again on the result, and the rewrite is a draft
   that a person reads and saves. The button only appears once
   `ANTHROPIC_API_KEY` is set in Netlify.
+- **Carousel editor** (`/carousels`, from Home): start from the 8-slide
+  recipe in the brand guide (burgundy cover, why-this-matters stat, four
+  steps, proof, call to action) or have AI write it. Edit every slide's label,
+  number, hook or headline, text, background and photo (stored privately per
+  business, with a description for screen readers), reorder, duplicate,
+  delete and add slides (2 to 10), and pick the brand colour. Live 1080 by
+  1350 previews with the logo, the @handle and a slide counter. Text in
+  [square brackets] and risky claims block approval; only the owner approves,
+  and any later change sends it back to draft. Download all slides as PNG or
+  JPEG, or one as SVG for Canva, and copy the caption with its "before more"
+  preview and checks.
+- **Instagram tools** (`/instagram`, from Home): a voice profile (handle, up
+  to three of the member's own captions, and a guide drafted from them) that
+  every writing tool reads; a hook scorer, a caption check and a bio check
+  that work without AI; and, once `ANTHROPIC_API_KEY` is set, reel scripts
+  (with each hook scored), captions, "sound human" rewrites, a week plan, bio
+  rewrites, comment replies and a monthly review. Results can be copied and
+  saved as drafts. Nothing is posted to Instagram from the app yet: the
+  Instagram connection waits for the Meta app and App Review.
 - **Invoices and purchases** (`/invoices`, under More on Home): invoices for services and
   products with the business logo, an accent colour and font style, discounts,
   tax-inclusive totals, automatic numbering (INV-0001), payment recording with
@@ -109,7 +128,8 @@ CI runs all of these on every pull request.
    You can run it once by hand from Netlify → Functions → weekly-nudge.
 
 5. For AI rewrites in the campaign kit, add `ANTHROPIC_API_KEY` in Netlify,
-   marked as secret (from console.anthropic.com → API Keys). The function
+   marked as secret (from console.anthropic.com → API Keys). The same key
+   turns on the AI carousel writer and the AI Instagram tools. The function
    uses the Supabase URL and anon key you already set. For the iOS and
    Android apps, also set `EXPO_PUBLIC_APP_URL` to your site address.
 
@@ -124,7 +144,8 @@ the Netlify or Supabase dashboards, never in this repo and never with an
 
 ```
 src/app/            routes (Expo Router): sign-in, sign-up, forgot-password,
-                    reset-password, auth/callback, onboarding, home, design-system
+                    reset-password, auth/callback, onboarding, home, events,
+                    carousels, instagram, invoices, design-system
 src/components/ui/  design system components
 src/theme/          tokens (theme.ts) and contrast checks
 src/lib/            Supabase client, auth state, validation, onboarding data

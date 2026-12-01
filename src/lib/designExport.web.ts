@@ -21,7 +21,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Draws the design at full size (for example 1080 x 1080) and downloads it as a PNG. */
-export async function downloadPng(design: Design, fileName: string): Promise<void> {
+export async function downloadPng(design: Design, fileName: string, type: 'image/png' | 'image/jpeg' = 'image/png'): Promise<void> {
   await document.fonts.ready;
   const images: Record<string, HTMLImageElement> = {};
   for (const sh of design.shapes) {
@@ -34,7 +34,7 @@ export async function downloadPng(design: Design, fileName: string): Promise<voi
   if (!ctx) throw new Error('Canvas unavailable');
   drawDesign(ctx as unknown as Parameters<typeof drawDesign>[0], design, images);
   // A data: URL rather than a blob: URL, because the CSP allows data: images.
-  save(canvas.toDataURL('image/png'), fileName);
+  save(type === 'image/jpeg' ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png'), fileName);
 }
 
 export function downloadSvg(svg: string, fileName: string): void {

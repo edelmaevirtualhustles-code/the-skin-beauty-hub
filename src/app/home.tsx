@@ -48,6 +48,17 @@ export default function Home() {
         </Link>
       </Card>
 
+      <Card>
+        <AppText variant="sectionHeading" tone="brand">Instagram</AppText>
+        <AppText>Carousels in your brand, reel scripts, captions and hook scores, all in your own voice. We write, you post.</AppText>
+        <Link href="/carousels" asChild>
+          <Button variant="secondary" label="Make a carousel" />
+        </Link>
+        <Link href="/instagram" asChild>
+          <Button variant="tertiary" label="Open Instagram tools" />
+        </Link>
+      </Card>
+
       {state === 'loading' ? <Loading label="Loading your profile" /> : null}
       {state === 'error' ? (
         <View style={{ gap: space.md }}>

@@ -242,13 +242,16 @@ export type BusinessProfile = {
   weekly_email?: boolean;
   /** Missing before the events migration runs; treat as no. */
   offers_injectables?: boolean;
+  instagram_handle?: string;
+  voice_guide?: string;
+  voice_samples?: string[];
 };
 
 export async function fetchProfile(client: SupabaseClient, businessId: string): Promise<BusinessProfile | null> {
   const { data, error } = await client
     .from('business_profile')
     .select(
-      'business_id, currency, services, booking_link, brand_voice, sample_post, font_style, logo_path, address, business_number, tax_name, tax_rate, weekly_email, offers_injectables',
+      'business_id, currency, services, booking_link, brand_voice, sample_post, font_style, logo_path, address, business_number, tax_name, tax_rate, weekly_email, offers_injectables, instagram_handle, voice_guide, voice_samples',
     )
     .eq('business_id', businessId)
     .maybeSingle();

@@ -46,6 +46,10 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   results.events = [];
   results.assets = [];
   results.tasks = [];
+  results.carousel = null;
+  results.slides = [];
+  results.drafts = [];
+  results.voice = null;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -155,6 +159,39 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
         return route.fulfill({ status: 204 });
       }
       return json(results.tasks.filter((t) => t.event_id === idParam('event_id')));
+    }
+    // Carousels and Instagram tools.
+    if (url.pathname === '/rest/v1/carousels') {
+      if (req.method() === 'POST') {
+        results.carousel = { id: 'c1c1c1c1-0000-4000-8000-000000000001', business_id: 'b1', accent: '#650D28', event_id: null, status: 'draft', approved_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...req.postDataJSON() };
+        return json(one ? { id: results.carousel.id } : [{ id: results.carousel.id }], 201);
+      }
+      const rows = results.carousel && (!idParam('id') || idParam('id') === results.carousel.id) ? [results.carousel] : [];
+      return json(one ? (rows[0] ?? null) : rows);
+    }
+    if (url.pathname === '/rest/v1/carousel_slides') return json(results.slides.map((sl, i) => ({ position: i + 1, ...sl })));
+    if (url.pathname === '/rest/v1/rpc/save_carousel') {
+      const body = req.postDataJSON();
+      results.slides = body.p_slides;
+      Object.assign(results.carousel, { title: body.p_title, caption: body.p_caption, accent: body.p_accent, status: 'draft', approved_at: null, updated_at: new Date().toISOString() });
+      results.saves = (results.saves ?? 0) + 1;
+      return json(results.carousel);
+    }
+    if (url.pathname === '/rest/v1/rpc/approve_carousel') {
+      Object.assign(results.carousel, { status: 'approved', approved_at: new Date().toISOString() });
+      return json(results.carousel);
+    }
+    if (url.pathname === '/rest/v1/ig_drafts') {
+      if (req.method() === 'POST') {
+        const d = { id: `d${results.drafts.length}`, created_at: new Date().toISOString(), ...req.postDataJSON() };
+        results.drafts.unshift(d);
+        return json(one ? d : [d], 201);
+      }
+      return json(results.drafts);
+    }
+    if (url.pathname === '/rest/v1/rpc/save_instagram_profile') {
+      results.voice = req.postDataJSON();
+      return route.fulfill({ status: 204 });
     }
     return json({ message: `unmocked ${url.pathname}` }, 404);
   });
@@ -335,6 +372,53 @@ for (const viewport of [{ name: 'phone', width: 390, height: 844 }, { name: 'des
   await axe(page, `${v} event campaign`);
   if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/event-campaign-phone.png', fullPage: true });
   await page.getByRole('link', { name: 'Back to events' }).filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+  await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
+
+  // Carousel editor: start from the recipe, edit the hook, approval waits for real text, download.
+  await page.getByRole('link', { name: 'Make a carousel' }).filter({ visible: true }).click();
+  await page.getByText('No carousels yet.').filter({ visible: true }).waitFor();
+  await axe(page, `${v} carousels`);
+  await field(page, 'Topic').fill('4 steps to calmer winter skin');
+  await page.getByRole('button', { name: 'Start from the 8-slide recipe' }).filter({ visible: true }).click();
+  await page.getByText('8 slides · Draft').filter({ visible: true }).waitFor();
+  check(`${v}: a new carousel saves the 8-slide recipe`, results.slides.length === 8 && results.slides[0].kind === 'cover' && results.slides[7].kind === 'cta', JSON.stringify(results.slides.map((x) => x.kind)));
+  check(`${v}: example text blocks approval`, await page.getByRole('button', { name: 'Approve carousel' }).filter({ visible: true }).isDisabled());
+  check(`${v}: AI carousel writing is hidden when it is not set up`, (await page.getByRole('button', { name: 'Write the caption with AI' }).count()) === 0);
+  await field(page, 'Hook').fill('The 3 mistakes making your winter skin worse');
+  await page.getByRole('tab', { name: 'Slide 3, Step' }).filter({ visible: true }).click();
+  await page.getByText('Slide 3: Step').filter({ visible: true }).waitFor();
+  await field(page, 'Headline').fill('Swap your foaming cleanser for a cream one');
+  await page.getByRole('button', { name: 'Save carousel' }).filter({ visible: true }).click();
+  await page.getByText('8 slides · Draft').filter({ visible: true }).waitFor();
+  check(`${v}: saving sends every slide with the edits`, results.slides[0].headline === 'The 3 mistakes making your winter skin worse' && results.slides[2].headline === 'Swap your foaming cleanser for a cream one', JSON.stringify([results.slides[0].headline, results.slides[2].headline]));
+  await axe(page, `${v} carousel editor`);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download all slides (PNG)' }).filter({ visible: true }).click()]);
+  check(`${v}: slides download as numbered PNGs`, /^4-steps-to-calmer-winter-skin-slide-01\.png$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  await page.getByText('Downloaded 8 slides.').filter({ visible: true }).waitFor();
+  if (v === 'phone') await page.screenshot({ path: 'e2e/screenshots/carousel-editor-phone.png', fullPage: true });
+  await page.getByRole('link', { name: 'Back to carousels' }).filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'Open 4 steps to calmer winter skin' }).filter({ visible: true }).waitFor();
+  await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
+
+  // Instagram tools: hook score, voice profile, saved hook.
+  await page.getByRole('link', { name: 'Open Instagram tools' }).filter({ visible: true }).click();
+  await page.getByText('Your voice profile').filter({ visible: true }).waitFor();
+  await axe(page, `${v} Instagram tools`);
+  await field(page, 'Hook').fill('The 3 mistakes making your winter skin worse');
+  await page.getByText('Hook score: 100 out of 100').filter({ visible: true }).waitFor();
+  check(`${v}: hook scorer scores a strong hook`, true);
+  await page.getByRole('button', { name: 'Save hook' }).filter({ visible: true }).click();
+  await page.getByText('Saved to your drafts.').filter({ visible: true }).waitFor();
+  check(`${v}: saving a hook keeps it in drafts`, results.drafts[0]?.kind === 'hook' && results.drafts[0]?.meta?.score === 100, JSON.stringify(results.drafts[0]));
+  await field(page, 'Instagram handle').fill('@glow.studio');
+  await field(page, 'Sample 1').fill('Calm skin starts with a calm routine. Book your skin check through the link in our bio.');
+  await page.getByRole('button', { name: 'Draft from my samples' }).filter({ visible: true }).click();
+  check(`${v}: voice profile drafts from the samples`, (await field(page, 'Voice profile').inputValue()).startsWith('How Glow Studio sounds: warm, calm, expert.'));
+  await page.getByRole('button', { name: 'Save voice profile' }).filter({ visible: true }).click();
+  await page.getByText('Voice profile saved. Every writing tool now uses it.').filter({ visible: true }).waitFor();
+  check(`${v}: voice profile saves through the RPC`, results.voice?.p_handle === 'glow.studio' && results.voice?.p_voice_samples?.length === 3, JSON.stringify(results.voice?.p_handle));
+  check(`${v}: AI Instagram tools are hidden when the AI writer is not set up`, (await page.getByText('Write with AI').count()) === 0);
   await page.getByRole('link', { name: 'Back to home' }).filter({ visible: true }).click();
   await page.getByRole('heading', { name: 'Welcome, Glow Studio' }).filter({ visible: true }).waitFor();
 
